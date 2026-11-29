@@ -18,6 +18,7 @@ from agents import core_allocation as core_alloc
 from agents import day_trader as dtr
 from agents import panic_buyer as pnc
 from agents import turbo as trb
+from agents import time_machine as tmc
 from trading_core import alpaca_client
 
 KEEP_ALIVE_INTERVAL = 600  # secondi tra un self-ping e l'altro
@@ -993,6 +994,23 @@ def _turbo_refresh(today, budget, target, note=None):
                                              else "puntata alle 15:30 di New York (21:30 in Italia)")})
     return st
 
+def turbo_odds(today, spot, side, pick, cash, target):
+    """Probabilità oneste della puntata dal Time Machine (ultime 60 sedute, 10.000 repliche, seme 19). Mai bloccante."""
+    try:
+        bars = core.spy_5min_bars(log=log_message)
+        if bars is None or bars.empty:
+            return ""
+        sess5 = tmc.five_minute_sessions(bars)
+        pool = tmc.build_pool(sess5, pd.Timestamp(today))
+        sim = tmc.simulate(pool, spot, trb.ENTRY_MINUTE // 5 - 1)
+        o = trb.odds(sim["closes"], pick, cash, target)
+    except Exception as e:
+        log_message(f"🕰️ [Time Machine] Probabilità non calcolate: {type(e).__name__}: {e}")
+        return ""
+    _tactical_status(turbo={**(bot_state.get("tactical", {}).get("turbo") or {}), "odds": o})
+    return (f"in the money {o['p_itm'] * 100:.0f}%, in utile {o['p_profit'] * 100:.0f}%, obiettivo della settimana "
+            f"{o['p_target'] * 100:.1f}%, valore atteso {o['ev_ratio']:.2f}x il prezzo ({sim['sessions']} sedute)")
+
 def turbo_tick(sess, cfg):
     """Modalità Turbo: puntata del budget della settimana alle 15:30, vendita 3 minuti prima della chiusura."""
     today, minute, to_close = sess["date"], sess["minute"], sess["to_close"]
@@ -1070,6 +1088,9 @@ def turbo_tick(sess, cfg):
         return
     reason = (f"prima mezz'ora {move:+.2f}% → {pick['type']} strike {pick['strike']:g}, {pick['qty']} contratti a "
               f"{pick['ask']:.2f} = {pick['cost']:,.2f} $ (cassa della settimana {st['cash']:,.2f} $)")
+    odds_text = turbo_odds(today, spot, side, pick, st["cash"], target)
+    if odds_text:
+        reason += f" · Time Machine: {odds_text}"
     log_message(f"🎲 [Turbo] Puntata: {reason}")
     _tactical_status(turbo={**(bot_state.get("tactical", {}).get("turbo") or {}), "note": f"puntata di oggi: {reason}"})
     if not auto_trade:

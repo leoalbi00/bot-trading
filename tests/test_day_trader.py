@@ -275,3 +275,40 @@ def test_turbo_direction_and_contract_within_budget():
 def test_option_positions_never_reach_the_swing():
     opt = {**POSITIONS[2], "symbol": "SPY261130C00705000", "is_option": True}
     assert [p["symbol"] for p in app.fetch_bot_positions(POSITIONS + [opt])] == ["NVDA"]
+
+
+# ---------------------------------------------------------------- Time Machine (metodo della day-trader-skill)
+from agents import time_machine as tmc
+
+
+def test_time_machine_pool_uses_only_full_past_sessions():
+    bars = minute_bars(days=26)
+    sess = tmc.five_minute_sessions(bars)
+    assert sess["c"].shape[1] == tmc.SESSION_BARS and sess["full"].all()
+    last = sess["c"].index[-1]
+    pool = tmc.build_pool(sess, last)
+    assert pool.shape == (25, tmc.SESSION_BARS, 4)                  # oggi escluso
+    assert np.isnan(pool[:, 0]).all() and not np.isnan(pool[:, 1:]).any()
+    half = bars[~((bars.index.normalize() == bars.index[0].normalize()) & (bars.index.hour >= 13))]
+    assert tmc.build_pool(tmc.five_minute_sessions(half), last).shape[0] == 24    # giornata corta esclusa
+
+
+def test_time_machine_is_reproducible_and_counts_stop_first():
+    sess = tmc.five_minute_sessions(minute_bars(days=26))
+    pool = tmc.build_pool(sess, sess["c"].index[-1])
+    a = tmc.simulate(pool, 600.0, 71, replays=2000)
+    b = tmc.simulate(pool, 600.0, 71, replays=2000)
+    assert np.array_equal(a["closes"], b["closes"])                 # seme 19: stessi numeri
+    r = tmc.simulate(pool, 600.0, 10, replays=2000, stop=599.0, target=601.0)
+    assert r["p_target"] + r["p_stop"] + r["p_neither"] == pytest.approx(1.0)
+    with pytest.raises(ValueError):
+        tmc.simulate(pool[:5], 600.0, 71)                           # meno di 20 sedute: rifiuta
+
+
+def test_turbo_odds_from_simulated_closes():
+    closes = np.array([700.0] * 90 + [706.0] * 10)
+    pick = {"strike": 703.0, "ask": 0.5, "qty": 1, "type": "call", "cost": 50.0}
+    o = trb.odds(closes, pick, 60.0, 300.0)
+    assert o["p_itm"] == pytest.approx(0.10) and o["p_profit"] == pytest.approx(0.10)
+    assert o["p_target"] == pytest.approx(0.10)                     # 60 - 50 + 300 = 310 >= 300
+    assert o["ev_ratio"] == pytest.approx(0.3 / 0.5)

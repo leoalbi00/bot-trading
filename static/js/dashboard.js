@@ -39,6 +39,7 @@ function dashboard() {
             rischiozero: { t: 'Metti al sicuro il guadagno', d: 'Vende subito il 50% della posizione e porta l\'uscita di sicurezza del resto al prezzo di carico più le commissioni: da quel momento la posizione non può chiudersi in perdita.' },
             pausa: { t: 'Bot in pausa', d: 'Nessun acquisto né vendita automatica. Le posizioni aperte restano invariate.' },
             daytrade: { t: 'Day-trading SPY', d: 'Strategia intraday dello studio "Beat the Market" (Zarattini, Aziz, Barbon 2024). Ogni giorno il bot calcola l\'area di rumore di SPY: quanto si muove normalmente dall\'apertura negli ultimi 14 giorni. Ogni 30 minuti, se il prezzo esce sopra l\'area compra, se esce sotto vende allo scoperto; lo stop è il VWAP o il bordo dell\'area. Tutto viene chiuso prima della chiusura: nessun rischio overnight. La taglia si riduce quando SPY è molto volatile. Backtest 2019-2025 con l\'80% del conto: circa 6% l\'anno, perdita massima 5%, +13,7% nel 2022 con SPY a -18%.' },
+            turbo: { t: 'Turbo settimanale', d: 'Budget fisso a settimana (60 $) puntato tutto in opzioni SPY che scadono in giornata, alle 15:30 di New York, nella direzione della prima mezz\'ora; vendita prima della chiusura. Se la settimana arriva all\'obiettivo (1.200 $) si ferma e i profitti restano da parte; il lunedì riparte da 60 $. Il resto del conto non viene mai toccato. Prima di ogni puntata il Time Machine (dalla day-trader-skill) mostra le probabilità oneste dalle ultime 60 sedute. Nei test 2019-2025 l\'obiettivo è stato raggiunto in 1 settimana su 342: è una puntata ad alto rischio, non un guadagno atteso.' },
             panico: { t: 'Acquisti nel panico', d: 'Quando l\'indice della paura (VIX) chiude sopra 28 il bot compra l\'S&P 500 (ETF VOO) con il 10% del conto, al massimo 3 volte a distanza di 5 sedute. Vende quando il VIX torna sotto 20, dopo 60 sedute o se l\'indice scende del 15% sotto il prezzo medio. Backtest 1993-2026: 47 episodi, oltre l\'80% in guadagno, perdita peggiore circa -6% del conto (2008).' },
         },
         // Agent Matrix
@@ -165,6 +166,13 @@ function dashboard() {
             if (!this.tactical.enabled) return { title: 'Spento', text: '' };
             if (p.tranches) return { title: `${p.tranches} tranche su VOO`, text: (p.first ? `Dal ${p.first}. ` : '') + (p.note || '') };
             return { title: 'Nessuna', text: p.note || 'Controllo ogni giorno alle 09:35 di New York.' };
+        },
+        turboNow() {
+            const t = (this.tactical || {}).turbo;
+            if (!t) return { title: '—', text: '' };
+            const o = t.odds;
+            const odds = o ? ` Time Machine: in utile ${this.num(o.p_profit * 100, 0)}%, obiettivo ${this.num(o.p_target * 100, 1)}%, valore atteso ${this.num(o.ev_ratio, 2)}x il prezzo.` : '';
+            return { title: `${this.usd(t.cash)} / ${this.usd(t.target)}`, text: (t.note || '') + '.' + odds };
         },
         moneySentence() {
             const inv = this.investedPct();

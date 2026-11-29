@@ -188,6 +188,9 @@
                         <div x-show="(tactical.panic || {}).vix != null"><span class="k">VIX ora</span>
                              <span class="v n" x-text="num((tactical.panic || {}).vix, 1)"></span>
                              <span class="sub">Sotto 20 la paura è rientrata e il bot vende le tranche.</span></div>
+                        <div x-show="tactical.turbo"><span class="k">Turbo settimanale <button class="info" @click="help('turbo')" aria-label="Definizione"><span class="ico" x-html="icon('info')"></span></button></span>
+                             <span class="v n" x-text="turboNow().title"></span>
+                             <span class="sub" x-text="turboNow().text"></span></div>
                     </div>
                 </div>
             </section>

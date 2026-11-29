@@ -561,6 +561,7 @@ from agents import core_allocation as core_alloc
 from agents import day_trader as dtr
 from agents import panic_buyer as pnc
 from agents import turbo as trb
+from agents import time_machine as tmc
 
 
 def groq_news_llm(system, prompt):
@@ -1019,6 +1020,47 @@ def spy_minute_bars(log=print):
     if bars is not None:
         _dt_bars_cache.update(ts=now, bars=bars, source=source)
     return bars, source
+
+
+TM_HISTORY_DAYS = 95           # Time Machine: circa 60 sedute complete di candele da 5 minuti
+TM_BARS_TTL_SEC = 600
+_tm_bars_cache = {"ts": 0.0, "bars": None}
+
+
+def spy_5min_bars(log=print):
+    """Candele da 5 minuti di SPY degli ultimi TM_HISTORY_DAYS giorni per il Time Machine: Alpaca IEX, riserva Yahoo (60 giorni)."""
+    now = time.time()
+    if _tm_bars_cache["bars"] is not None and now - _tm_bars_cache["ts"] < TM_BARS_TTL_SEC:
+        return _tm_bars_cache["bars"]
+    bars = None
+    if ALPACA_KEY and ALPACA_SECRET:
+        try:
+            from alpaca.data.enums import DataFeed
+            from alpaca.data.historical import StockHistoricalDataClient
+            from alpaca.data.requests import StockBarsRequest
+            from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
+            client = with_http_timeout(StockHistoricalDataClient(ALPACA_KEY, ALPACA_SECRET))
+            start = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=TM_HISTORY_DAYS)
+            df = client.get_stock_bars(StockBarsRequest(symbol_or_symbols=dtr.SYMBOL, timeframe=TimeFrame(5, TimeFrameUnit.Minute),
+                                                        start=start, feed=DataFeed.IEX)).df
+            if df is not None and not df.empty:
+                bars = df.xs(dtr.SYMBOL, level="symbol") if isinstance(df.index, pd.MultiIndex) else df
+        except Exception as e:
+            _warn_throttled("tm_bars_alpaca", f"🕰️ [Time Machine] Candele Alpaca non disponibili ({type(e).__name__}): uso Yahoo.",
+                            log, every=1800)
+    if bars is None:
+        try:
+            df = yf.download(dtr.SYMBOL, period="60d", interval="5m", progress=False, auto_adjust=False, prepost=False)
+            if df is not None and not df.empty:
+                if hasattr(df.columns, "levels"):
+                    df.columns = df.columns.get_level_values(0)
+                bars = df.rename(columns=str.lower)
+        except Exception as e:
+            log(f"🕰️ [Time Machine] Candele di SPY non disponibili: {type(e).__name__}: {e}")
+            return None
+    if bars is not None:
+        _tm_bars_cache.update(ts=now, bars=bars)
+    return bars
 
 
 def vix_levels():
