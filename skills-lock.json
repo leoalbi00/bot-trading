@@ -73,6 +73,83 @@
       "skillPath": "skills/test-driven-development/SKILL.md",
       "computedHash": "2782702b2cf69ace085ed30d067b6f8bfd2d777ad51770fc5bdae9cb5c1b5c04"
     },
+    "trader-alerts": {
+      "source": "Jakeschincariol/day-trader-skill",
+      "commit": "3d0f4ef6986f4984b7c6bd46f7ff4f87744c3abd",
+      "sourceType": "github",
+      "skillPath": "trader-alerts/SKILL.md",
+      "computedHash": "73e47347042a8f716ed33f67d59f79ab095438c84425a39c9c2a7d40aa99a291"
+    },
+    "trader-analyst": {
+      "source": "Jakeschincariol/day-trader-skill",
+      "commit": "3d0f4ef6986f4984b7c6bd46f7ff4f87744c3abd",
+      "sourceType": "github",
+      "skillPath": "trader-analyst/SKILL.md",
+      "computedHash": "fc8bea8873b921538c278bcef8369eb36d4b4353a0efb868dbd955f4944a4dec"
+    },
+    "trader-broker": {
+      "source": "Jakeschincariol/day-trader-skill",
+      "commit": "3d0f4ef6986f4984b7c6bd46f7ff4f87744c3abd",
+      "sourceType": "github",
+      "skillPath": "trader-broker/SKILL.md",
+      "computedHash": "70cfa7fad0139411679a54749c1404854d08f49bda50912b24d55d1477e0981f"
+    },
+    "trader-budget": {
+      "source": "Jakeschincariol/day-trader-skill",
+      "commit": "3d0f4ef6986f4984b7c6bd46f7ff4f87744c3abd",
+      "sourceType": "github",
+      "skillPath": "trader-budget/SKILL.md",
+      "computedHash": "d9ab917dc235a45e9591daffc4b7e2baec20ec53fc7595d2168b8a0ab21902f7"
+    },
+    "trader-entry": {
+      "source": "Jakeschincariol/day-trader-skill",
+      "commit": "3d0f4ef6986f4984b7c6bd46f7ff4f87744c3abd",
+      "sourceType": "github",
+      "skillPath": "trader-entry/SKILL.md",
+      "computedHash": "df7f61f739158509f543b5f45e8740363a138276d44e3d41be8bffbf4479629a"
+    },
+    "trader-exit": {
+      "source": "Jakeschincariol/day-trader-skill",
+      "commit": "3d0f4ef6986f4984b7c6bd46f7ff4f87744c3abd",
+      "sourceType": "github",
+      "skillPath": "trader-exit/SKILL.md",
+      "computedHash": "9abe9bb672405dd95887ce4ba3a103e8029f063cb05c4e687eb289a03bda5508"
+    },
+    "trader-news": {
+      "source": "Jakeschincariol/day-trader-skill",
+      "commit": "3d0f4ef6986f4984b7c6bd46f7ff4f87744c3abd",
+      "sourceType": "github",
+      "skillPath": "trader-news/SKILL.md",
+      "computedHash": "4a8bf78d9f731cc50c33ec85518a336059a88fdcf1f796f548112f37713cae22"
+    },
+    "trader-pelosi": {
+      "source": "Jakeschincariol/day-trader-skill",
+      "commit": "3d0f4ef6986f4984b7c6bd46f7ff4f87744c3abd",
+      "sourceType": "github",
+      "skillPath": "trader-pelosi/SKILL.md",
+      "computedHash": "83871cd7cfd1b8d6ddb8a70156791a047443181fba6c13b2861ed2a0c443e894"
+    },
+    "trader-risk": {
+      "source": "Jakeschincariol/day-trader-skill",
+      "commit": "3d0f4ef6986f4984b7c6bd46f7ff4f87744c3abd",
+      "sourceType": "github",
+      "skillPath": "trader-risk/SKILL.md",
+      "computedHash": "7cb32b5c1fb5cfd4c2208385c0bd726599db87afe243511921e8360afe23d20d"
+    },
+    "trader-scanner": {
+      "source": "Jakeschincariol/day-trader-skill",
+      "commit": "3d0f4ef6986f4984b7c6bd46f7ff4f87744c3abd",
+      "sourceType": "github",
+      "skillPath": "trader-scanner/SKILL.md",
+      "computedHash": "544126ae87853ae035587156dbf912d8146bd1cfc23ceb107aa232229c26540b"
+    },
+    "trader-timemachine": {
+      "source": "Jakeschincariol/day-trader-skill",
+      "commit": "3d0f4ef6986f4984b7c6bd46f7ff4f87744c3abd",
+      "sourceType": "github",
+      "skillPath": "trader-timemachine/SKILL.md",
+      "computedHash": "19eca0ec94a78e2ee29e9ddf9185330269f4b9f1eaa8c0c74e8f19466cf8dc7d"
+    },
     "ui-ux-pro-max": {
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
       "commit": "e59ff376a41f7ca47b7541ad5c116495cbade3ee",
