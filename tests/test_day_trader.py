@@ -166,7 +166,7 @@ def test_cio_cannot_buy_tactical_symbols():
 
 
 def test_ledger_and_order_history_label_tactical_orders():
-    assert core.NON_SWING_PREFIXES == ("core-", "dt-", "px-")
+    assert core.NON_SWING_PREFIXES == ("core-", "dt-", "px-", "tb-")
 
 
 # ---------------------------------------------------------------- giro del day-trading
@@ -244,3 +244,34 @@ def test_alpaca_assets_read_as_raw_json():
     screener = DynamicUniverseScreener.__new__(DynamicUniverseScreener)
     screener.alpaca_client = FakeClient()
     assert screener._alpaca_assets() == {"equity": ["AAPL"], "crypto": ["BTC"]}
+
+
+# ---------------------------------------------------------------- modalità Turbo (in sviluppo)
+from agents import turbo as trb
+
+
+def test_turbo_week_cash_from_orders_and_target_lock():
+    mon = D(2026, 11, 30)
+    orders = [{"side": "BUY", "date": mon, "client_order_id": "tb-buy-1", "filled_qty": 1, "filled_avg_price": 0.55},
+              {"side": "SELL", "date": mon, "client_order_id": "tb-sell-1", "filled_qty": 1, "filled_avg_price": 2.10},
+              {"side": "BUY", "date": D(2026, 11, 27), "client_order_id": "tb-buy-0", "filled_qty": 1, "filled_avg_price": 0.5},
+              {"side": "BUY", "date": mon, "client_order_id": "brd-s300-x", "filled_qty": 5, "filled_avg_price": 100}]
+    st = trb.week_state(orders, D(2026, 12, 1), 60, 1200)
+    assert st["cash"] == pytest.approx(60 - 55 + 210) and st["bets"] == 1 and not st["open"] and not st["reached"]
+    assert trb.week_state(orders, D(2026, 12, 1), 60, 200)["reached"]           # obiettivo: stop fino a lunedì
+    assert trb.week_state(orders, D(2026, 12, 7), 60, 1200)["cash"] == 60      # nuova settimana: si riparte dal budget
+
+
+def test_turbo_direction_and_contract_within_budget():
+    assert trb.direction(700, 703) == 1 and trb.direction(700, 695) == -1 and trb.direction(None, 700) == 0
+    contracts = [{"symbol": f"SPY261130C00{k}000", "strike_price": float(k), "type": "call"} for k in (701, 702, 703, 705)]
+    quotes = {"SPY261130C00703000": {"bid": 0.9, "ask": 1.0}, "SPY261130C00705000": {"bid": 0.4, "ask": 0.45},
+              "SPY261130C00702000": {"bid": 1.2, "ask": 1.3}}
+    pick = trb.choose_contract(contracts, quotes, 700.0, 1, 60.0)       # 0,3% sopra = 702,1: 703 costa 100 $, troppo
+    assert pick["symbol"] == "SPY261130C00705000" and pick["qty"] == 1 and pick["cost"] == pytest.approx(45)
+    assert trb.choose_contract(contracts, quotes, 700.0, 1, 30.0) is None
+
+
+def test_option_positions_never_reach_the_swing():
+    opt = {**POSITIONS[2], "symbol": "SPY261130C00705000", "is_option": True}
+    assert [p["symbol"] for p in app.fetch_bot_positions(POSITIONS + [opt])] == ["NVDA"]

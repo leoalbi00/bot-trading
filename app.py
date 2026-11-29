@@ -17,6 +17,7 @@ from agents import portfolio_allocator as allocator
 from agents import core_allocation as core_alloc
 from agents import day_trader as dtr
 from agents import panic_buyer as pnc
+from agents import turbo as trb
 from trading_core import alpaca_client
 
 KEEP_ALIVE_INTERVAL = 600  # secondi tra un self-ping e l'altro
@@ -111,7 +112,8 @@ def fetch_open_positions():
         positions = alpaca_client.get_all_positions()
         res = []
         for p in positions:
-            crypto = "crypto" in str(getattr(p, "asset_class", "")).lower()
+            asset_class = str(getattr(p, "asset_class", "")).lower()
+            crypto = "crypto" in asset_class
             res.append({
                 "symbol": p.symbol,
                 "yf_symbol": core.to_yf_symbol(p.symbol, crypto=crypto),
@@ -122,7 +124,8 @@ def fetch_open_positions():
                 "unrealized_pl": float(p.unrealized_pl),
                 "unrealized_plpc": float(p.unrealized_plpc) * 100,
                 "avg_entry_price": float(p.avg_entry_price or 0),
-                "side": str(getattr(getattr(p, "side", None), "value", getattr(p, "side", "long"))).upper()
+                "side": str(getattr(getattr(p, "side", None), "value", getattr(p, "side", "long"))).upper(),
+                "is_option": "option" in asset_class,
             })
         return res
     except Exception as e:
@@ -138,6 +141,7 @@ def fetch_bot_positions(all_positions=None):
     positions = fetch_open_positions() if all_positions is None else all_positions
     if positions is None:
         return None
+    positions = [p for p in positions if not p.get("is_option")]   # le opzioni sono solo della modalità Turbo
     if core_spy_pct() > 0:
         positions = core_alloc.split_positions(positions)[1]
     if core.tactical_pct() > 0:
@@ -975,18 +979,143 @@ def panic_exit(today, voo, auto_trade):
                 log_message(f"🛟 [Panico] Ordine rifiutato: {type(e).__name__}: {e}")
     return True
 
+_turbo_state = {"entry_day": None, "status_day": None}
+
+def _turbo_refresh(today, budget, target, note=None):
+    """Cassa della settimana dagli ordini "tb-" di Alpaca, per log e dashboard. None se Alpaca non risponde."""
+    orders = core.turbo_orders(today, log=log_message)
+    if orders is None:
+        return None
+    st = trb.week_state(orders, today, budget, target)
+    _tactical_status(turbo={"cash": st["cash"], "budget": budget, "target": target, "bets": st["bets"],
+                            "reached": st["reached"], "open": st["open"], "week": str(st["week"]),
+                            "note": note or ("obiettivo raggiunto: profitti messi da parte, si riparte lunedì" if st["reached"]
+                                             else "puntata alle 15:30 di New York (21:30 in Italia)")})
+    return st
+
+def turbo_tick(sess, cfg):
+    """Modalità Turbo: puntata del budget della settimana alle 15:30, vendita 3 minuti prima della chiusura."""
+    today, minute, to_close = sess["date"], sess["minute"], sess["to_close"]
+    budget, target = float(cfg.get("turbo_weekly_usd") or 0), float(cfg.get("turbo_target_usd") or trb.DEFAULT_TARGET_USD)
+    auto_trade, active = cfg["auto_execute_trades"], bot_state["active"]
+    exiting = to_close is not None and to_close <= trb.EXIT_TO_CLOSE_MIN
+    entering = trb.entry_due(minute) and _turbo_state["entry_day"] != today
+    if _turbo_state["status_day"] != today and not exiting:
+        if _turbo_refresh(today, budget, target) is not None:
+            _turbo_state["status_day"] = today
+    if not exiting and not entering:
+        return
+    positions = fetch_open_positions()
+    if positions is None:
+        return
+    options = [p for p in positions if p.get("is_option") and p["symbol"].startswith(trb.SYMBOL)]
+    if exiting:
+        pending = core.get_pending_order_symbols(log=log_message)
+        if pending is None:
+            return
+        for p in options:
+            if core.normalize_symbol(p["symbol"]) in pending:
+                continue
+            qty = int(abs(p["qty"]))
+            log_message(f"🎲 [Turbo] Vendo {qty} {p['symbol']} prima della chiusura — risultato {p['unrealized_pl']:+,.2f} $")
+            if auto_trade and qty > 0:
+                try:
+                    core.submit_turbo_order("SELL", p["symbol"], qty)
+                    core.agent_say("Turbo", f"Venduto {p['symbol']} · risultato {p['unrealized_pl']:+,.0f} $", "ok")
+                except Exception as e:
+                    log_message(f"🎲 [Turbo] Vendita rifiutata: {type(e).__name__}: {e}")
+        _turbo_state["status_day"] = None        # cassa aggiornata al giro successivo
+        return
+    _turbo_state["entry_day"] = today            # un tentativo al giorno, anche se non si punta
+    st = _turbo_refresh(today, budget, target)
+    if st is None:
+        _turbo_state["entry_day"] = None         # Alpaca non risponde: si riprova entro la finestra delle 15:30
+        return
+    if st["reached"]:
+        log_message(f"🎲 [Turbo] Obiettivo della settimana raggiunto ({st['cash']:,.2f} $ ≥ {target:,.0f} $): "
+                    "profitti messi da parte, nessuna puntata fino a lunedì.")
+        return
+    if st["open"] or options or st["bet_today"]:
+        return
+    if not active:
+        log_message("🎲 [Turbo] Bot in pausa: nessuna puntata oggi.")
+        return
+    bars, source = core.spy_minute_bars(log=log_message)
+    if bars is None or bars.empty:
+        log_message("🎲 [Turbo] Barre di SPY non disponibili: nessuna puntata oggi.")
+        return
+    frames = dtr.session_frames(bars)
+    day = pd.Timestamp(today)
+    if day not in frames["close"].index:
+        log_message("🎲 [Turbo] Barre di oggi non disponibili: nessuna puntata oggi.")
+        return
+    prev_close = dtr.noise_bands(frames)["prev_close"].get(day)
+    price_10 = float(frames["close"].loc[day, trb.SIGNAL_MINUTE])
+    spot = float(bars["close"].iloc[-1])
+    side = trb.direction(prev_close, price_10)
+    if side == 0:
+        log_message("🎲 [Turbo] Prima mezz'ora piatta: nessuna direzione, nessuna puntata oggi.")
+        return
+    try:
+        contracts = core.option_chain(today, side, spot)
+        quotes = core.option_quotes([c["symbol"] for c in contracts])
+    except Exception as e:
+        log_message(f"🎲 [Turbo] Catena delle opzioni non disponibile: {type(e).__name__}: {e}")
+        return
+    pick = trb.choose_contract(contracts, quotes, spot, side, st["cash"])
+    move = (price_10 / prev_close - 1) * 100
+    if not pick:
+        log_message(f"🎲 [Turbo] Nessun contratto {'call' if side > 0 else 'put'} entro {st['cash']:,.2f} $ "
+                    f"(SPY {spot:,.2f}): nessuna puntata oggi.")
+        return
+    reason = (f"prima mezz'ora {move:+.2f}% → {pick['type']} strike {pick['strike']:g}, {pick['qty']} contratti a "
+              f"{pick['ask']:.2f} = {pick['cost']:,.2f} $ (cassa della settimana {st['cash']:,.2f} $)")
+    log_message(f"🎲 [Turbo] Puntata: {reason}")
+    _tactical_status(turbo={**(bot_state.get("tactical", {}).get("turbo") or {}), "note": f"puntata di oggi: {reason}"})
+    if not auto_trade:
+        log_message("🧭 [Advisor] Puntata Turbo solo suggerita, nessun ordine inviato.")
+        return
+    try:
+        order = core.submit_turbo_order("BUY", pick["symbol"], pick["qty"], pick["ask"])
+    except Exception as e:
+        log_message(f"🎲 [Turbo] Ordine rifiutato (opzioni abilitate sul conto?): {type(e).__name__}: {e}")
+        return
+    filled = core.wait_for_fill(order.id, timeout=20, log=log_message)
+    if not filled:
+        try:
+            core.cancel_order(order.id)
+        except Exception:
+            pass
+        log_message("🎲 [Turbo] Ordine non eseguito al prezzo lettera in 20 secondi: annullato.")
+        return
+    core.agent_say("Turbo", f"Puntata {pick['qty']} {pick['symbol']} · {pick['cost']:,.0f} $", "ok")
+    with _cache_lock:
+        _cache.clear()
+
 def daytrade_tick():
-    """Un giro del capitale tattico: panico all'apertura e in chiusura, controlli ogni 30 minuti, flat prima della chiusura."""
+    """Un giro del capitale tattico: panico all'apertura e in chiusura, controlli ogni 30 minuti, flat prima della chiusura.
+
+    Esegue anche la modalità Turbo (indipendente dalla quota del capitale tattico)."""
     cfg = core.get_config()
     pct = core.tactical_pct(cfg)
+    turbo_on = float(cfg.get("turbo_weekly_usd") or 0) > 0
     if pct <= 0:
         _tactical_status(enabled=False, state="disattivato")
-        return
+        if not turbo_on:
+            return
     sess = core.market_session()
     if sess["open"] is None:
         return                       # orologio di Alpaca non disponibile: si riprova al prossimo giro
     if not sess["open"]:
-        _tactical_status(enabled=True, pct=pct, state="mercato chiuso", next_check="10:00")
+        if pct > 0:
+            _tactical_status(enabled=True, pct=pct, state="mercato chiuso", next_check="10:00")
+        return
+    if turbo_on:
+        try:
+            turbo_tick(sess, cfg)
+        except Exception as e:
+            log_message(f"🎲 [Turbo] Errore: {type(e).__name__}: {e}")
+    if pct <= 0:
         return
     today = sess["date"]
     if _dt_state["date"] != today:

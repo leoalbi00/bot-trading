@@ -137,6 +137,9 @@ DEFAULT_CONFIG = {
     "daytrade_pct": 80.0,
     "daytrade_short": True,       # day-trading anche al ribasso (short di SPY): metà dei segnali dello studio
     "panic_buy": True,            # tranche di VOO con VIX >= 28
+    # Modalità Turbo (agents/turbo.py): budget settimanale fisso in opzioni 0DTE su SPY, stop all'obiettivo. 0 = spenta
+    "turbo_weekly_usd": 0.0,       # spenta finché la modalità non è completata e verificata (default previsto: 60 $)
+    "turbo_target_usd": 1200.0,
     # Mercato USA chiuso: "preparazione" = acquisti solo crypto (24/7) e analisi delle azioni per l'apertura;
     # "crypto" = solo crypto. Alpaca non negozia azioni non USA; fuori orario le azioni USA accettano solo ordini limite.
     "closed_market_mode": "preparazione",
@@ -160,6 +163,8 @@ ENV_OVERRIDES = {
     "daytrade_pct": "BOT_DAYTRADE_PCT",
     "daytrade_short": "BOT_DAYTRADE_SHORT",
     "panic_buy": "BOT_PANIC_BUY",
+    "turbo_weekly_usd": "BOT_TURBO_WEEKLY_USD",
+    "turbo_target_usd": "BOT_TURBO_TARGET_USD",
     "closed_market_mode": "BOT_CLOSED_MARKET_MODE",
 }
 CLOSED_MARKET_MODES = ("preparazione", "crypto")
@@ -252,6 +257,8 @@ def _validate_config(data, base):
     number("scan_interval_min", 1, 1440, int)
     number("core_spy_pct", 0.0, 90.0)
     number("daytrade_pct", 0.0, 80.0)
+    number("turbo_weekly_usd", 0.0, 10_000.0)
+    number("turbo_target_usd", 1.0, 1_000_000.0)
 
     for key in ("auto_execute_trades", "keep_alive_enabled", "daytrade_short", "panic_buy"):
         if key in data:
@@ -553,6 +560,7 @@ from agents.portfolio_allocator import (MAX_POSITION_PCT, MIN_DOLLAR_VOLUME, MIN
 from agents import core_allocation as core_alloc
 from agents import day_trader as dtr
 from agents import panic_buyer as pnc
+from agents import turbo as trb
 
 
 def groq_news_llm(system, prompt):
@@ -945,7 +953,7 @@ def submit_core_order(side, amount_usd):
 # ---------------------------------------------------------------------------
 # Capitale tattico: day-trading su SPY e acquisti nel panico su VOO (app.py, daytrade_loop)
 # ---------------------------------------------------------------------------
-NON_SWING_PREFIXES = (core_alloc.CORE_ORDER_PREFIX, dtr.ORDER_PREFIX, pnc.ORDER_PREFIX)
+NON_SWING_PREFIXES = (core_alloc.CORE_ORDER_PREFIX, dtr.ORDER_PREFIX, pnc.ORDER_PREFIX, trb.ORDER_PREFIX)
 TACTICAL_SYMBOLS = (dtr.SYMBOL, pnc.SYMBOL)
 DT_HISTORY_DAYS = 30            # giorni di calendario di barre: almeno 15 sedute per rumore (14) e volatilità (14+1)
 DT_BARS_TTL_SEC = 45            # una lettura delle barre basta per i controlli dello stesso minuto
@@ -1072,6 +1080,62 @@ def panic_orders(days=150, log=print):
         filled = dt.datetime.fromisoformat(r["filled_at"]).astimezone(_ET).date()
         out.append({"side": r["side"], "date": filled, "client_order_id": r["client_order_id"]})
     return out
+
+
+# ---------------------------------------------------------------------------
+# Modalità Turbo: opzioni 0DTE su SPY con budget settimanale fisso (agents/turbo.py, app.py turbo_tick)
+# ---------------------------------------------------------------------------
+def turbo_orders(today, log=print):
+    """Ordini eseguiti "tb-" della settimana di `today` per agents.turbo.week_state; None se Alpaca non risponde."""
+    rows = order_history(trb.week_start(today), log=log)
+    if rows is None:
+        return None
+    out = []
+    for r in rows:
+        if not r["client_order_id"].startswith(trb.ORDER_PREFIX) or r["status"] != "filled" or not r.get("filled_at"):
+            continue
+        out.append({"side": r["side"], "client_order_id": r["client_order_id"], "symbol": r["symbol"],
+                    "date": dt.datetime.fromisoformat(r["filled_at"]).astimezone(_ET).date(),
+                    "filled_qty": r["filled_qty"], "filled_avg_price": r["filled_avg_price"]})
+    return out
+
+
+def option_chain(day, side, spot):
+    """Contratti SPY in scadenza `day` dal lato richiesto, tra lo strike al denaro e il 2% fuori (JSON grezzo di Alpaca)."""
+    kind = "call" if side > 0 else "put"
+    lo, hi = sorted((spot, spot * (1 + side * trb.MAX_OTM_PCT / 100)))
+    params = {"underlying_symbols": trb.SYMBOL, "expiration_date": day.isoformat(), "type": kind,
+              "strike_price_gte": f"{lo - 1:.2f}", "strike_price_lte": f"{hi + 1:.2f}", "limit": 200}
+    data = alpaca_client.get("/options/contracts", params) or {}
+    return [{"symbol": c["symbol"], "strike_price": float(c["strike_price"]), "type": c.get("type", kind)}
+            for c in data.get("option_contracts", []) if c.get("tradable", True)]
+
+
+def option_quotes(symbols):
+    """{simbolo: {"bid", "ask"}} dal feed gratuito "indicative" di Alpaca."""
+    if not symbols:
+        return {}
+    from alpaca.data.enums import OptionsFeed
+    from alpaca.data.historical.option import OptionHistoricalDataClient
+    from alpaca.data.requests import OptionLatestQuoteRequest
+    client = with_http_timeout(OptionHistoricalDataClient(ALPACA_KEY, ALPACA_SECRET))
+    quotes = client.get_option_latest_quote(OptionLatestQuoteRequest(symbol_or_symbols=list(symbols),
+                                                                      feed=OptionsFeed.INDICATIVE))
+    return {sym: {"bid": float(q.bid_price or 0), "ask": float(q.ask_price or 0)} for sym, q in quotes.items()}
+
+
+def submit_turbo_order(side, symbol, qty, limit_price=None):
+    """Ordine sull'opzione: acquisto limite al prezzo lettera (mai oltre il budget), vendita a mercato; client_order_id "tb-…"."""
+    from alpaca.trading.requests import LimitOrderRequest
+    common = dict(symbol=symbol, qty=int(qty), side=OrderSide.BUY if side == "BUY" else OrderSide.SELL,
+                  time_in_force=TimeInForce.DAY, client_order_id=f"{trb.ORDER_PREFIX}{side.lower()}-{uuid.uuid4().hex[:16]}")
+    order = (LimitOrderRequest(limit_price=round(float(limit_price), 2), **common) if limit_price is not None
+             else MarketOrderRequest(**common))
+    return alpaca_client.submit_order(order)
+
+
+def cancel_order(order_id):
+    return alpaca_client.cancel_order_by_id(order_id)
 
 
 def close_position(alpaca_symbol):
@@ -1902,6 +1966,7 @@ def order_history(since, symbol=None, log=print):
         source = ("core SPY" if cid.startswith(core_alloc.CORE_ORDER_PREFIX)
                   else "day-trading" if cid.startswith(dtr.ORDER_PREFIX)
                   else "panico" if cid.startswith(pnc.ORDER_PREFIX)
+                  else "turbo" if cid.startswith(trb.ORDER_PREFIX)
                   else "bot" if cid.startswith(ORDER_TAG_PREFIX) else "altro")
         rows.append({
             "id": str(o.id), "symbol": o.symbol, "side": str(getattr(o.side, "value", o.side)).upper(),
