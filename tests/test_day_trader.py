@@ -312,3 +312,20 @@ def test_turbo_odds_from_simulated_closes():
     assert o["p_itm"] == pytest.approx(0.10) and o["p_profit"] == pytest.approx(0.10)
     assert o["p_target"] == pytest.approx(0.10)                     # 60 - 50 + 300 = 310 >= 300
     assert o["ev_ratio"] == pytest.approx(0.3 / 0.5)
+
+
+# ---------------------------------------------------------------- limite di posizioni con ordini in arrivo
+def test_pending_buys_count_toward_the_position_limit(monkeypatch):
+    base = core.get_config()
+    monkeypatch.setattr(core, "get_config", lambda: {**base, "daytrade_pct": 0.0})
+    assert core.pending_new_positions({"AAPL", "MSFT", "SPY", "SPY261130C00705000", "NVDA"}, {"NVDA"}) == {"AAPL", "MSFT"}
+    holdings = [{"symbol": s, "yf_symbol": s, "market_value": 2000.0, "open_risk": 100.0} for s in ("A1", "A2", "A3", "A4")]
+    pitch = {"symbol": "TRV", "score": 80, "trend_rank": 0.9, "ensemble": 99,
+             "package": {"stop_pct": -5.0, "entry_price": 100.0, "ensemble": 99}}
+    d = {"action": "BUY", "buy_symbol": "TRV", "sell_symbol": "", "conviction_score": 99, "reason": "test"}
+    channels = {"macro": {"trend_up": {"stock": True, "crypto": True}, "vix": 18}}
+    account = {"equity": 100_000, "exposure": 8_000, "funds": 90_000, "funds_crypto": 90_000, "drawdown_pct": 0}
+    monkeypatch.setattr(core, "pitch_conviction", lambda p: 99)
+    assert core.validate_desk_decision(d, [pitch], holdings, account, core.get_config(), channels)["action"] == "BUY"
+    blocked = core.validate_desk_decision(d, [pitch], holdings, {**account, "pending_positions": 1}, core.get_config(), channels)
+    assert blocked["action"] == "HOLD" and "5/5 posizioni" in blocked["reason"]

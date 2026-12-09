@@ -961,6 +961,14 @@ DT_BARS_TTL_SEC = 45            # una lettura delle barre basta per i controlli 
 _dt_bars_cache = {"ts": 0.0, "bars": None, "source": ""}
 
 
+_OCC_RE = re.compile(r"^[A-Z]{1,6}\d{6}[CP]\d{8}$")
+
+
+def pending_new_positions(pending, held_keys):
+    """Ordini aperti su titoli non ancora in portafoglio (nuove posizioni in arrivo), esclusi capitale tattico e opzioni."""
+    return {k for k in pending if k not in held_keys and not is_tactical_symbol(k) and not _OCC_RE.match(k)}
+
+
 def tactical_pct(cfg=None):
     """Quota del capitale tattico (0 = disattivato). Con il core SPY attivo resta spento: userebbero lo stesso simbolo."""
     cfg = cfg or get_config()
@@ -3576,7 +3584,10 @@ def validate_desk_decision(d, pitches, holdings, account, cfg, channels, sold_ke
     open_risk = sum(h.get("open_risk") or 0.0 for h in hold_map.values())
     crypto_exposure = sum(abs(h["market_value"]) for h in hold_map.values() if is_crypto(h["yf_symbol"]))
     funds = account["funds_crypto"] if crypto else account["funds"]
-    sized = size_trade(account["equity"], account["exposure"], funds, open_risk, len(hold_map), limits, abs(stop), rank=pitch.get("trend_rank"), crypto=crypto,
+    # Acquisti già inviati ma non ancora eseguiti contano come posizioni: senza, due cicli ravvicinati superavano il limite
+    # (24/11/2026: 6 posizioni su 5, poi ogni nuovo acquisto bloccato per due settimane)
+    positions_now = len(hold_map) + int(account.get("pending_positions") or 0)
+    sized = size_trade(account["equity"], account["exposure"], funds, open_risk, positions_now, limits, abs(stop), rank=pitch.get("trend_rank"), crypto=crypto,
                        crypto_exposure=crypto_exposure)
     notes = [f"regime {limits['regime']:.2f}, drawdown x{limits['drawdown_scale']:.2f}, rischio aperto "
              f"{open_risk / account['equity'] * 100 if account['equity'] else 0:.2f}%/{limits['heat_pct']:.2f}%"]

@@ -512,6 +512,7 @@ def run_trading_cycle(manual=False, boot=False, trigger="programmato"):
         funds_stock, _ = core.buy_budget(acc, exposure, cfg, crypto=False, pct=100)
         funds_crypto, _ = core.buy_budget(acc, exposure, cfg, crypto=True, pct=100)
         account_ctx = {"equity": risk["equity"], "exposure": exposure, "funds": funds_stock, "funds_crypto": funds_crypto,
+                       "pending_positions": len(core.pending_new_positions(pending, held_keys)),
                        # drawdown dal massimo sull'intero conto: il massimo storico è salvato sul capitale totale
                        "drawdown_pct": core.equity_drawdown_pct(float(acc_total.get("portfolio") or 0), state)}
         core.save_state(state)
