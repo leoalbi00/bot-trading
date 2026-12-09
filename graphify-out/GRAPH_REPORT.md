@@ -1,30 +1,31 @@
-# Graph Report - bot-trading  (2026-11-21)
+# Graph Report - bot-trading  (2026-12-09)
 
 ## Corpus Check
-- 40 files · ~79,138 words
+- 49 files · ~91,302 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 6 file(s) not represented in the graph (top: (none) 4, .css 2)
 
 ## Summary
-- 1185 nodes · 2547 edges · 82 communities (53 shown, 29 thin omitted)
-- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 89 edges (avg confidence: 0.87)
+- 1360 nodes · 3010 edges · 74 communities (55 shown, 19 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 98 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3a62d52d`
+- Built from commit: `773fe9a2`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- route
+- log_message
 - MacroSentimentAgent
-- test_order_history.py
-- _chat_context
+- trading_core.py
+- turbo.py
+- daytrade_tick
 - Any
-- normalize_symbol
+- guardian_evaluate
 - PitchAuditRegister
 - DynamicUniverseScreener
-- quant_engine
+- guardian_signals
 - ask_desk_cio
 - HyperQuantAgent
 - InstitutionalRiskAgent
@@ -36,75 +37,67 @@
 - ChopWatchdog
 - numpy
 - micro_scout
-- buy_budget
+- test_day_trader.py
 - snapshot_state
 - ScoutSwarm
-- api_position_de_risk
-- audit_board
+- guardian_tick
+- pitch_audit
 - Any
-- env_overrides
+- _coo_tools
 - read_json_file
 - CIOStrategistAgent
 - risk_limits
 - desk
-- quant_rationale
+- run_trading_cycle
 - core_allocation.py
-- rotate_capital
+- fetch_bot_positions
 - command_center.py
 - QuantitativeTradingCore
 - get_config
 - chat
-- update_config
+- env_overrides
 - _decide
-- pipeline_diagnosis
-- require_login
+- run_closed_market_pulse
+- turbo_week.py
 - package.json
-- portfolio_allocator.py
+- agent_04_macro.py
 - parse_command
 - initial_capital
 - risk_committee
 - Piano di riorganizzazione del bot
 - test_swarm_regressions.py
-- consumer
+- load_scout_registry
 - _build_logger
 - build_desk_cio_prompt
 - .guarded_llm_call
 - apply_trend_rank
 - segment_matches
-- log_message
-- prune_runtime_caches
+- start_background_threads
+- detectors.py
 - git_sync_status.sh
 - fix_and_run.sh
 - start_background.sh
 - stop_background.sh
 - app.py
-- api_agent_brain
-- api_position_close
-- build_scout_payload
-- write_json_file
-- _fallback_thesis
-- get_recent_news
-- cio_inbox
-- dynamic_volume_spikes
-- performance_stats
-- sentiment_score
-- startup_system_sync
-- scout_pitch_threshold
-- to_yf_symbol
-- wait_for_fill
-- submit_core_order
+- live_state_text
+- pandas
+- panic_buyer.py
+- now_local
+- live
+- earnings_within
+- daily_index
 
 ## God Nodes (most connected - your core abstractions)
-1. `run_trading_cycle()` - 51 edges
-2. `normalize_symbol()` - 47 edges
-3. `run_scout_swarm()` - 36 edges
-4. `log_message()` - 32 edges
-5. `get_config()` - 32 edges
+1. `run_trading_cycle()` - 52 edges
+2. `normalize_symbol()` - 50 edges
+3. `log_message()` - 42 edges
+4. `get_config()` - 38 edges
+5. `run_scout_swarm()` - 36 edges
 6. `QuantitativeTradingCore` - 29 edges
 7. `now_local()` - 26 edges
-8. `is_crypto()` - 24 edges
-9. `ChopWatchdog` - 22 edges
-10. `validate_desk_decision()` - 22 edges
+8. `validate_desk_decision()` - 26 edges
+9. `agent_say()` - 25 edges
+10. `is_crypto()` - 24 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Dati e affidabilità` --references--> `log_message()`  [INFERRED]
@@ -121,175 +114,171 @@
 ## Import Cycles
 - None detected.
 
-## Communities (82 total, 29 thin omitted)
+## Communities (74 total, 19 thin omitted)
 
-### Community 0 - "route"
-Cohesion: 0.12
-Nodes (14): api_agent_control(), api_audit(), api_blocks(), api_chat(), api_history(), api_orders(), api_settings_post(), api_toggle() (+6 more)
+### Community 0 - "log_message"
+Cohesion: 0.13
+Nodes (18): api_agent_control(), api_chat(), api_liquidate(), api_orders(), api_position_close(), api_position_de_risk(), api_settings_post(), api_toggle() (+10 more)
 
-### Community 1 - "MacroSentimentAgent"
-Cohesion: 0.08
-Nodes (5): build_news_prompt(), _epoch(), MacroSentimentAgent, NewsRadar, test_negative_news_stays_a_veto()
+### Community 2 - "trading_core.py"
+Cohesion: 0.04
+Nodes (17): account_after_buy(), allocation_pct_for_score(), _alpaca_minute_bars(), available_funds(), cancel_order(), dialogue_head(), mark_user_seen(), option_chain() (+9 more)
 
-### Community 3 - "test_order_history.py"
-Cohesion: 0.12
-Nodes (10): index(), FakeAlpaca, test_api_orders_requires_token_and_validates_date(), test_order_history_classifies_core_bot_and_manual(), test_order_history_filters_symbol_and_returns_none_without_alpaca(), get_api_token(), get_dashboard_password(), get_secret_key() (+2 more)
+### Community 3 - "turbo.py"
+Cohesion: 0.06
+Nodes (20): choose_contract(), direction(), entry_due(), odds(), week_start(), week_state(), test_turbo_direction_and_contract_within_budget(), test_turbo_odds_from_simulated_closes() (+12 more)
 
-### Community 4 - "_chat_context"
-Cohesion: 0.20
-Nodes (10): account_with_pnl(), api_data(), cached(), _chat_context(), _find_position(), get_account_summary(), get_open_positions(), positions_with_allocation() (+2 more)
+### Community 4 - "daytrade_tick"
+Cohesion: 0.13
+Nodes (16): daytrade_tick(), dt_check(), dt_flatten(), _dt_order(), _dt_side(), _find(), get_account_summary(), _hhmm() (+8 more)
 
 ### Community 5 - "Any"
-Cohesion: 0.05
-Nodes (10): parse_news_assessment(), _rss_mb(), _clip(), COOAgent, _public_url(), _retry_after(), _strip_html(), WebResearch (+2 more)
+Cohesion: 0.09
+Nodes (8): _clip(), COOAgent, _public_url(), _retry_after(), _strip_html(), WebResearch, blocked_name(), main()
 
-### Community 6 - "normalize_symbol"
-Cohesion: 0.06
-Nodes (26): clamp_stop_pct(), api_position_detail(), _cancel_open_orders(), position_open_risk(), account(), dynamic_stop_pct(), _gstate_read(), _gstate_write() (+18 more)
+### Community 6 - "guardian_evaluate"
+Cohesion: 0.08
+Nodes (17): clamp_stop_pct(), _fallback_thesis(), _gstate_read(), _gstate_write(), guardian_evaluate(), guardian_peak(), guardian_position_state(), guardian_prune() (+9 more)
 
 ### Community 7 - "PitchAuditRegister"
 Cohesion: 0.15
 Nodes (5): _key(), _num(), PitchAuditRegister, bucket(), _rate()
 
 ### Community 8 - "DynamicUniverseScreener"
-Cohesion: 0.05
-Nodes (15): DynamicUniverseScreener, test_closed_market_buy_goes_to_opening_list_only_in_preparation(), test_closed_market_universe_includes_stocks_only_in_preparation(), test_foreign_markets_snapshot_reports_daily_change(), test_old_opening_candidates_expire(), test_opening_candidates_are_remembered_and_forgotten(), test_render_variable_overrides_the_mode(), foreign_markets_snapshot() (+7 more)
-
-### Community 9 - "quant_engine"
-Cohesion: 0.18
-Nodes (6): news(), chop_audit(), events_for_agents(), guardian_signals(), _ofi_exit_signal(), quant_engine()
+Cohesion: 0.06
+Nodes (9): DynamicUniverseScreener, test_closed_market_universe_includes_stocks_only_in_preparation(), test_foreign_markets_snapshot_reports_daily_change(), test_render_variable_overrides_the_mode(), option_quotes(), spy_5min_bars(), _TimeoutAdapter, universe_screener() (+1 more)
 
 ### Community 10 - "ask_desk_cio"
-Cohesion: 0.13
-Nodes (11): ask_desk_cio(), _ask_gemini(), _ask_groq(), _clean_number(), _clean_score(), groq_news_llm(), _no_ai_keys(), parse_broker_json() (+3 more)
+Cohesion: 0.12
+Nodes (12): ask_desk_cio(), _ask_gemini(), _ask_groq(), _clean_number(), _clean_score(), groq_news_llm(), market_session(), _no_ai_keys() (+4 more)
 
 ### Community 11 - "HyperQuantAgent"
 Cohesion: 0.14
 Nodes (3): HyperQuantAgent, neg_log_likelihood(), variance_path()
 
 ### Community 12 - "InstitutionalRiskAgent"
-Cohesion: 0.11
-Nodes (3): crypto_night_blocked(), hard_stop_pct(), InstitutionalRiskAgent
+Cohesion: 0.10
+Nodes (4): crypto_night_blocked(), hard_stop_pct(), InstitutionalRiskAgent, dynamic_stop_pct()
 
 ### Community 14 - "run_scout_swarm"
-Cohesion: 0.07
-Nodes (28): _audit_safe(), _close(), crypto_fear_greed(), crypto_order_books(), _daily_frames(), desk_universe(), _download(), earnings_within() (+20 more)
+Cohesion: 0.08
+Nodes (18): news(), _audit_safe(), chop_audit(), cio_inbox(), _close(), crypto_order_books(), is_crypto(), quant_engine() (+10 more)
 
 ### Community 16 - "graphify.yml"
 Cohesion: 0.10
 Nodes (20): concurrency, cancel-in-progress, group, jobs, update-graph, name, on, push (+12 more)
 
 ### Community 17 - "PortfolioGuardianAgent"
-Cohesion: 0.12
+Cohesion: 0.11
 Nodes (6): PortfolioGuardianAgent, _usd(), test_backtest_vix_exit_matches_guardian_rule(), test_guardian_moves_stop_to_breakeven_after_one_r(), test_guardian_trend_break_exit(), test_small_vix_rise_is_not_a_news_shock()
 
 ### Community 19 - "numpy"
-Cohesion: 0.08
-Nodes (23): core_returns(), mix(), stats(), daily_index(), effective_stop(), enter(), entries_allocator(), entries_current() (+15 more)
+Cohesion: 0.12
+Nodes (13): core_returns(), stats(), main(), simulate(), effective_stop(), enter(), entries_allocator(), entries_current() (+5 more)
 
 ### Community 20 - "micro_scout"
-Cohesion: 0.06
-Nodes (23): test_trend_features_ignore_illiquid_and_todays_bar(), atr_pct(), beta_correlation(), classify_score(), completed_bars(), completed_daily_close(), compute_indicators(), _ema() (+15 more)
+Cohesion: 0.07
+Nodes (17): atr_pct(), beta_correlation(), classify_score(), completed_bars(), compute_indicators(), get_indicators(), guardian_atr(), guardian_atr_info() (+9 more)
 
-### Community 21 - "buy_budget"
-Cohesion: 0.18
-Nodes (6): allocation_pct_for_score(), available_funds(), buy_budget(), _desk_cio_prompt_text(), _fmt_pct(), max_exposure_pct()
+### Community 21 - "test_day_trader.py"
+Cohesion: 0.08
+Nodes (20): check_due(), check_minutes(), decide(), exposure_fraction(), noise_bands(), session_frames(), shares_for(), snapshot_at() (+12 more)
 
 ### Community 22 - "snapshot_state"
-Cohesion: 0.17
-Nodes (10): block_reason(), blocks_text(), brief_state_text(), build_system_prompt(), diagnosis_lines(), filter_inbox(), _fmt(), live_state_text() (+2 more)
+Cohesion: 0.19
+Nodes (9): api_agent_brain(), agents_snapshot(), block_reason(), blocks_text(), filter_inbox(), local_reply(), snapshot_state(), status_text() (+1 more)
 
-### Community 24 - "api_position_de_risk"
-Cohesion: 0.17
-Nodes (9): api_position_de_risk(), execute_sell(), guardian_tick(), journal_operation(), radar_loop(), request_cio(), close_position_pct(), get_pending_order_symbols() (+1 more)
+### Community 24 - "guardian_tick"
+Cohesion: 0.22
+Nodes (6): guardian_tick(), journal_operation(), radar_loop(), request_cio(), get_pending_order_symbols(), is_market_open()
 
-### Community 25 - "audit_board"
-Cohesion: 0.24
-Nodes (7): audit_board(), fallback_votes(), _chop_health(), _db(), last_entry_execution(), list_executions(), _row_dict()
+### Community 25 - "pitch_audit"
+Cohesion: 0.10
+Nodes (15): _ago(), audit_board(), fallback_votes(), _audit_close(), _audit_stages(), _chop_health(), _db(), last_entry_execution() (+7 more)
 
 ### Community 26 - "Any"
-Cohesion: 0.18
-Nodes (4): age_assessment(), conviction_strength(), _fmt(), symbol_key()
+Cohesion: 0.12
+Nodes (6): age_assessment(), conviction_strength(), _fmt(), QuantitativeTradingCore, consumer(), symbol_key()
 
-### Community 27 - "env_overrides"
+### Community 27 - "_coo_tools"
 Cohesion: 0.25
-Nodes (5): settings(), config_sources(), env_overrides(), _parse_env_value(), public_config()
+Nodes (6): _coo_tools(), account(), rejected(), settings(), _fn(), public_config()
 
 ### Community 28 - "read_json_file"
-Cohesion: 0.15
-Nodes (8): current_drawdown(), drawdown_controller(), _intraday_equity_peak(), load_state(), read_json_file(), _registry_data(), _review_context(), win_rates()
+Cohesion: 0.14
+Nodes (9): current_drawdown(), drawdown_controller(), _intraday_equity_peak(), load_state(), read_json_file(), _review_context(), save_state(), win_rates() (+1 more)
 
 ### Community 29 - "CIOStrategistAgent"
-Cohesion: 0.17
-Nodes (3): CIOStrategistAgent, test_full_portfolio_is_not_a_veto_so_no_cooldown(), test_trade_is_possible_without_news()
+Cohesion: 0.15
+Nodes (4): build_buy_thesis(), CIOStrategistAgent, test_full_portfolio_is_not_a_veto_so_no_cooldown(), test_trade_is_possible_without_news()
 
 ### Community 30 - "risk_limits"
-Cohesion: 0.14
-Nodes (13): risk_limits(), size_trade(), stop_pct(), test_core_position_is_invisible_to_guardian_and_radar(), test_crypto_cap(), test_cycle_reinvests_idle_cash_even_with_ai_on_hold(), test_cycle_with_core_buys_spy_and_keeps_the_bot_in_its_sleeve(), test_limits_shrink_with_regime_and_never_use_margin() (+5 more)
+Cohesion: 0.08
+Nodes (23): conviction_factor(), drawdown_scale(), open_risk_usd(), regime_scale(), risk_limits(), size_trade(), stop_pct(), trend_up_confirmed() (+15 more)
 
-### Community 32 - "quant_rationale"
-Cohesion: 0.10
-Nodes (13): deploy_liquidity(), execute_buy(), rejected(), _ticker_detail(), account_after_buy(), _audit_close(), _audit_stages(), buy_thesis_for() (+5 more)
+### Community 32 - "run_trading_cycle"
+Cohesion: 0.08
+Nodes (19): _cancel_open_orders(), deploy_liquidity(), describe_decision(), execute_buy(), position_open_risk(), rebalance_core(), run_trading_cycle(), set_ai_analysis() (+11 more)
 
 ### Community 33 - "core_allocation.py"
 Cohesion: 0.19
 Nodes (7): is_core(), rebalance(), satellite_account(), split_positions(), target_value(), test_core_rebalances_only_outside_the_band(), test_satellite_account_hides_the_core_cash()
 
-### Community 34 - "rotate_capital"
+### Community 34 - "fetch_bot_positions"
 Cohesion: 0.17
-Nodes (9): bot_account(), core_spy_pct(), describe_decision(), fetch_bot_positions(), fetch_open_positions(), rebalance_core(), rotate_capital(), run_trading_cycle() (+1 more)
+Nodes (9): bot_account(), core_spy_pct(), fetch_bot_positions(), fetch_open_positions(), rotate_capital(), test_swing_never_sees_tactical_positions_or_capital(), is_tactical_symbol(), pending_new_positions() (+1 more)
 
 ### Community 35 - "command_center.py"
-Cohesion: 0.29
-Nodes (6): _agent(), _coo_tools(), _fn(), _groq_client(), _llm_chat(), _web_research()
+Cohesion: 0.26
+Nodes (8): _agent(), brief_state_text(), build_system_prompt(), chat_history(), _groq_client(), _llm_chat(), pending_proposal(), _web_research()
 
 ### Community 36 - "QuantitativeTradingCore"
-Cohesion: 0.16
-Nodes (4): dummy_ohlcv(), main(), QuantitativeTradingCore, test_pipeline_buys_a_trending_stock_without_news()
+Cohesion: 0.15
+Nodes (6): build_scout_payload(), dummy_ohlcv(), looks_crypto(), main(), normalize_ohlcv(), test_pipeline_buys_a_trending_stock_without_news()
 
 ### Community 37 - "get_config"
-Cohesion: 0.32
-Nodes (14): account(), buy(), holding(), pitch(), test_ai_cannot_choose_the_size(), test_bot_never_buys_the_core_symbol(), test_exhausted_risk_budget_holds(), test_five_positions_block_new_buys() (+6 more)
+Cohesion: 0.27
+Nodes (16): test_cio_cannot_buy_tactical_symbols(), test_pending_buys_count_toward_the_position_limit(), account(), buy(), holding(), pitch(), test_ai_cannot_choose_the_size(), test_bot_never_buys_the_core_symbol() (+8 more)
 
 ### Community 38 - "chat"
-Cohesion: 0.22
-Nodes (6): chat(), fallback_reply(), local_reply(), _precheck(), _propose(), _push()
+Cohesion: 0.29
+Nodes (4): fallback_reply(), _precheck(), _propose(), _push()
 
-### Community 39 - "update_config"
-Cohesion: 0.20
-Nodes (7): test_default_is_preparation_and_values_are_validated(), _load_config(), _read_config_file(), repo_defaults(), _save_config(), update_config(), _validate_config()
+### Community 39 - "env_overrides"
+Cohesion: 0.13
+Nodes (11): test_default_is_preparation_and_values_are_validated(), test_tactical_off_with_core_spy_or_zero(), config_sources(), env_overrides(), _load_config(), _parse_env_value(), _read_config_file(), repo_defaults() (+3 more)
 
 ### Community 40 - "_decide"
-Cohesion: 0.23
-Nodes (11): _apply(), clear_blocks(), _decide(), _default_state(), is_paused(), _load(), _save(), _segment_label() (+3 more)
+Cohesion: 0.21
+Nodes (10): api_blocks(), clear_blocks(), _decide(), _default_state(), is_paused(), _load(), _save(), set_agent() (+2 more)
 
-### Community 41 - "pipeline_diagnosis"
-Cohesion: 0.17
-Nodes (6): _ago(), latest_channels(), pipeline_diagnosis(), radar_snapshot(), _reason_key(), _registry_view()
+### Community 41 - "run_closed_market_pulse"
+Cohesion: 0.09
+Nodes (13): crypto_fear_greed(), _daily_frames(), desk_universe(), _download(), dynamic_volume_spikes(), foreign_markets_snapshot(), is_us_market_open(), _now_epoch() (+5 more)
 
-### Community 42 - "require_login"
-Cohesion: 0.25
-Nodes (8): api_chat_history(), api_settings_get(), has_valid_token(), require_login(), wrapper(), wrapper(), chat_history(), pending_proposal()
+### Community 42 - "turbo_week.py"
+Cohesion: 0.13
+Nodes (11): build_pool(), five_minute_sessions(), option_value(), simulate(), bs(), day_candidates(), main(), run() (+3 more)
 
 ### Community 43 - "package.json"
 Cohesion: 0.29
 Nodes (9): dependencies, clsx@^2.1.1, framer-motion@^14.0.0, lightweight-charts@^5.2.1, lucide@^1.52.0, clsx, framer-motion, lightweight-charts (+1 more)
 
-### Community 44 - "portfolio_allocator.py"
-Cohesion: 0.12
-Nodes (10): conviction_factor(), drawdown_scale(), open_risk_usd(), regime_scale(), trend_up_confirmed(), test_drawdown_scale(), test_missing_news_is_not_a_veto(), test_one_close_below_ema100_does_not_flip_the_regime() (+2 more)
+### Community 44 - "agent_04_macro.py"
+Cohesion: 0.17
+Nodes (4): build_news_prompt(), _epoch(), NewsRadar, parse_news_assessment()
 
 ### Community 45 - "parse_command"
-Cohesion: 0.25
-Nodes (5): propose(), describe_command(), normalize_command(), parse_command(), _rule_parse()
+Cohesion: 0.17
+Nodes (8): _apply(), chat(), propose(), describe_command(), normalize_command(), parse_command(), _rule_parse(), _segment_label()
 
 ### Community 46 - "initial_capital"
 Cohesion: 0.25
 Nodes (4): account_balance_for_agents(), equity_drawdown_pct(), initial_capital(), pnl_summary()
 
 ### Community 47 - "risk_committee"
-Cohesion: 0.12
-Nodes (8): alpaca_order_symbol(), gate_quant_ensemble(), gate_risk_atr(), gate_technical_liquidity(), is_tradable(), risk_committee(), submit_notional_buy(), to_alpaca_symbol()
+Cohesion: 0.11
+Nodes (10): alpaca_order_symbol(), _desk_cio_prompt_text(), _fmt_pct(), gate_quant_ensemble(), gate_risk_atr(), gate_technical_liquidity(), is_tradable(), risk_committee() (+2 more)
 
 ### Community 48 - "Piano di riorganizzazione del bot"
 Cohesion: 0.11
@@ -298,6 +287,10 @@ Nodes (17): 1. In breve, 2. Criticità trovate, 3. Strategie: cosa dicono gli st
 ### Community 49 - "test_swarm_regressions.py"
 Cohesion: 0.18
 Nodes (5): _ok_gate(), test_idle_scouts_are_not_stalled(), test_refresh_held_evaluations_passes_real_exposure(), test_risk_committee_approves_when_vwap_is_unknown(), test_scout_timeout_ignores_waiting_in_queue()
+
+### Community 50 - "load_scout_registry"
+Cohesion: 0.12
+Nodes (13): test_closed_market_buy_goes_to_opening_list_only_in_preparation(), test_old_opening_candidates_expire(), test_opening_candidates_are_remembered_and_forgotten(), forget_opening_candidate(), load_scout_registry(), opening_candidates(), _prepare_for_opening(), record_cio_outcome() (+5 more)
 
 ### Community 52 - "build_desk_cio_prompt"
 Cohesion: 0.25
@@ -311,47 +304,55 @@ Nodes (4): test_rank_is_computed_on_the_universe(), test_score_outside_trend_nev
 Cohesion: 0.40
 Nodes (3): sector_of(), _segment_impact(), segment_matches()
 
-### Community 56 - "log_message"
-Cohesion: 0.17
-Nodes (9): background_loop(), chop_loop(), ensure_background_threads(), guardian_loop(), keep_alive_loop(), keep_alive_url(), log_message(), should_abort() (+1 more)
+### Community 56 - "start_background_threads"
+Cohesion: 0.15
+Nodes (7): background_loop(), daytrade_loop(), ensure_background_threads(), guardian_loop(), keep_alive_loop(), keep_alive_url(), start_background_threads()
+
+### Community 57 - "detectors.py"
+Cohesion: 0.20
+Nodes (9): _atr(), breakout(), hurst_exponent(), mean_reversion(), orderbook(), _signal(), volatility(), volume() (+1 more)
 
 ### Community 65 - "app.py"
-Cohesion: 0.24
-Nodes (4): is_logged_in(), login(), login_blocked_for(), register_failed_login()
+Cohesion: 0.08
+Nodes (28): account_with_pnl(), _agent_feeds(), api_agents(), api_audit(), api_chat_history(), api_data(), api_history(), api_position_detail() (+20 more)
 
-### Community 67 - "api_agent_brain"
-Cohesion: 0.22
-Nodes (8): _agent_feeds(), api_agent_brain(), api_agents(), agents_snapshot(), _clean(), logs(), thoughts_for(), dialogue_since()
+### Community 67 - "live_state_text"
+Cohesion: 0.29
+Nodes (5): _clean(), logs(), diagnosis_lines(), _fmt(), live_state_text()
 
-### Community 68 - "api_position_close"
-Cohesion: 0.33
-Nodes (4): api_liquidate(), api_position_close(), record_sell(), close_position()
+### Community 68 - "pandas"
+Cohesion: 0.16
+Nodes (9): mix(), load_minutes(), main(), simulate(), stats(), ema(), rolling_max(), rolling_min() (+1 more)
 
-### Community 69 - "build_scout_payload"
-Cohesion: 0.33
-Nodes (3): build_scout_payload(), looks_crypto(), normalize_ohlcv()
+### Community 69 - "panic_buyer.py"
+Cohesion: 0.20
+Nodes (7): entry_amount(), episode(), exit_reason(), sessions_between(), test_panic_entry_rules(), test_panic_episode_rebuilt_from_orders(), test_panic_exit_rules()
 
-### Community 70 - "write_json_file"
-Cohesion: 0.40
-Nodes (3): save_state(), sync_ledger(), write_json_file()
+### Community 70 - "now_local"
+Cohesion: 0.17
+Nodes (9): test_trend_features_ignore_illiquid_and_todays_bar(), completed_daily_close(), _ema(), get_daily_bars(), guardian_trend_break(), macro_channel(), now_local(), timeframe_trend() (+1 more)
+
+### Community 72 - "earnings_within"
+Cohesion: 0.18
+Nodes (6): earnings_within(), events_for_agents(), _finnhub_headlines(), gate_sentiment_compliance(), get_recent_news(), sentiment_score()
 
 ## Knowledge Gaps
-- **29 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **19 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `QuantitativeTradingCore` connect `QuantitativeTradingCore` to `MacroSentimentAgent`, `trading_core.py`, `quant_engine`, `quant_core.py`, `MicrostructureAgent`, `PortfolioGuardianAgent`, `ChopWatchdog`, `consumer`, `ScoutSwarm`, `Any`, `CIOStrategistAgent`?**
-  _High betweenness centrality (0.097) - this node is a cross-community bridge._
+- **Why does `QuantitativeTradingCore` connect `Any` to `MacroSentimentAgent`, `trading_core.py`, `QuantitativeTradingCore`, `agent_04_macro.py`, `quant_core.py`, `run_scout_swarm`, `MicrostructureAgent`, `PortfolioGuardianAgent`, `ChopWatchdog`, `ScoutSwarm`, `CIOStrategistAgent`?**
+  _High betweenness centrality (0.095) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `run_trading_cycle()` (e.g. with `api_trigger()` and `Organizzazione del codice`) actually correct?**
   _`run_trading_cycle()` has 2 INFERRED edges - model-reasoned connections that need verification._
-- **Should `route` be split into smaller, more focused modules?**
-  _Cohesion score 0.11857707509881422 - nodes in this community are weakly interconnected._
-- **Why does `MacroSentimentAgent` connect `MacroSentimentAgent` to `QuantitativeTradingCore`, `Any`, `portfolio_allocator.py`, `quant_core.py`, `CIOStrategistAgent`, `risk_limits`?**
-  _High betweenness centrality (0.046) - this node is a cross-community bridge._
-- **Are the 2 inferred relationships involving `run_scout_swarm()` (e.g. with `Organizzazione del codice` and `run_one()`) actually correct?**
-  _`run_scout_swarm()` has 2 INFERRED edges - model-reasoned connections that need verification._
+- **Should `log_message` be split into smaller, more focused modules?**
+  _Cohesion score 0.12688172043010754 - nodes in this community are weakly interconnected._
+- **Why does `DynamicUniverseScreener` connect `DynamicUniverseScreener` to `test_day_trader.py`, `trading_core.py`, `Any`?**
+  _High betweenness centrality (0.040) - this node is a cross-community bridge._
+- **Are the 13 inferred relationships involving `log_message()` (e.g. with `api_orders()` and `api_position_de_risk()`) actually correct?**
+  _`log_message()` has 13 INFERRED edges - model-reasoned connections that need verification._
 - **Should `MacroSentimentAgent` be split into smaller, more focused modules?**
-  _Cohesion score 0.08194905869324474 - nodes in this community are weakly interconnected._
-- **Why does `ChopWatchdog` connect `ChopWatchdog` to `QuantitativeTradingCore`, `Any`, `quant_core.py`, `test_swarm_regressions.py`, `.guarded_llm_call`, `CIOStrategistAgent`?**
-  _High betweenness centrality (0.041) - this node is a cross-community bridge._
+  _Cohesion score 0.09971509971509972 - nodes in this community are weakly interconnected._
+- **Why does `MacroSentimentAgent` connect `MacroSentimentAgent` to `agent_04_macro.py`, `quant_core.py`, `Any`, `CIOStrategistAgent`, `risk_limits`?**
+  _High betweenness centrality (0.036) - this node is a cross-community bridge._
