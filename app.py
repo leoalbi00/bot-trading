@@ -1461,6 +1461,7 @@ def api_data():
             "performance": dict(bot_state["performance"]),
             "tactical": dict(bot_state.get("tactical") or {}),
             "sleeves": dict(bot_state.get("sleeves") or {}),
+            "max_positions": allocator.MAX_POSITIONS,
         }
     return jsonify({
         "account": cached("account_pnl", account_with_pnl),
