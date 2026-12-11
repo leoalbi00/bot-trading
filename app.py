@@ -21,7 +21,9 @@ from agents import turbo as trb
 from agents import time_machine as tmc
 from trading_core import alpaca_client
 
-KEEP_ALIVE_INTERVAL = 600  # secondi tra un self-ping e l'altro
+KEEP_ALIVE_INTERVAL = 240  # secondi tra un self-ping e l'altro: Render free spegne dopo 15 minuti senza traffico
+KEEP_ALIVE_FIRST_SEC = 20  # primo ping subito dopo l'avvio: dopo un riavvio (memoria) il conto alla rovescia di Render
+                           # non riparte da zero, e con il primo ping a 10 minuti il 9/12/2026 il bot è stato spento 40 ore
 
 # Protezione login: dopo MAX_LOGIN_ATTEMPTS errori l'IP viene bloccato per LOGIN_LOCKOUT secondi
 MAX_LOGIN_ATTEMPTS = 5
@@ -1198,21 +1200,26 @@ def keep_alive_url():
         return base.rstrip("/") + "/ping"
     return f"http://127.0.0.1:{os.getenv('PORT', '5000')}/ping"
 
+_keep_alive = {"ok": 0}
+
 def keep_alive_loop():
     """Anti-Sleep: self-ping periodico per evitare lo spegnimento per inattività (es. Render free)."""
+    time.sleep(KEEP_ALIVE_FIRST_SEC)
     while True:
-        time.sleep(KEEP_ALIVE_INTERVAL)
         if not core.get_config()["keep_alive_enabled"]:
             continue
         url = keep_alive_url()
         try:
             r = requests.get(url, timeout=5)
             if r.ok:
-                log_message("[Keep-Alive] Self-ping completato")
+                _keep_alive["ok"] += 1
+                if _keep_alive["ok"] % 15 == 1:      # nei log una riga all'ora, non ogni 4 minuti
+                    log_message("[Keep-Alive] Self-ping completato")
             else:
                 log_message(f"[Keep-Alive] Self-ping fallito: HTTP {r.status_code} ({url})")
         except Exception as e:
             log_message(f"[Keep-Alive] Errore self-ping verso {url}: {e}")
+        time.sleep(KEEP_ALIVE_INTERVAL)
 
 app = Flask(__name__)
 # Render (e simili) stanno dietro un proxy: serve per IP reale e schema https
@@ -1367,7 +1374,7 @@ def api_data():
         "dialogue_head": core.dialogue_head(),
         "sources": {
             "yfinance": "Yahoo Finance API (News & Historical)",
-            "alpaca": "Alpaca Paper Trading v2 API",
+            "alpaca": "Alpaca Trading API v2",
             "ai": "Groq (CIO) / Gemini di riserva + motore quantitativo",
             "ta": "Indicatori Tecnici RSI(14) e SMA"
         }

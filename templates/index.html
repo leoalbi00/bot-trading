@@ -35,7 +35,7 @@
     <aside class="side">
         <div class="brand">
             <span class="mark">TD</span>
-            <div><b>Trading Desk</b><small>Alpaca · conto paper</small></div>
+            <div><b>Trading Desk</b><small>Alpaca</small></div>
         </div>
         <nav class="nav" aria-label="Sezioni">
             <template x-for="t in tabs" :key="t.id">
@@ -81,7 +81,7 @@
                     <div class="stat-label">Valore del conto <button class="info" @click="help('conto')" aria-label="Definizione"><span class="ico" x-html="icon('info')"></span></button></div>
                     <div class="value n" x-text="usd(account.portfolio)"></div>
                     <div class="delta n"><b :class="toneClass(account.net_pnl_pct)" x-text="pct(account.net_pnl_pct)"></b> dall'inizio</div>
-                    <p class="desc" x-text="account.initial_capital ? 'Capitale iniziale ' + usd(account.initial_capital) + '. Conto paper: denaro simulato.' : 'Liquidità più valore di mercato delle posizioni.'"></p>
+                    <p class="desc" x-text="account.initial_capital ? 'Capitale iniziale ' + usd(account.initial_capital) + '.' : 'Liquidità più valore di mercato delle posizioni.'"></p>
                 </article>
                 <article class="panel stat">
                     <div class="stat-label">Risultato di oggi</div>
