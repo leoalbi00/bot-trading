@@ -1,7 +1,7 @@
 # Graph Report - bot-trading  (2026-12-11)
 
 ## Corpus Check
-- 51 files · ~93,455 words
+- 51 files · ~93,467 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 6 file(s) not represented in the graph (top: (none) 4, .css 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8737c0a3`
+- Built from commit: `7d3e8f85`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -383,7 +383,7 @@ Nodes (3): build_scout_payload(), looks_crypto(), normalize_ohlcv()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `QuantitativeTradingCore` connect `QuantitativeTradingCore` to `MacroSentimentAgent`, `trading_core.py`, `.process_scout_stream`, `quant_core.py`, `MicrostructureAgent`, `PortfolioGuardianAgent`, `ChopWatchdog`, `Any`, `ScoutSwarm`, `quant_engine`, `CIOStrategistAgent`?**
-  _High betweenness centrality (0.075) - this node is a cross-community bridge._
+  _High betweenness centrality (0.074) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `run_trading_cycle()` (e.g. with `api_trigger()` and `Organizzazione del codice`) actually correct?**
   _`run_trading_cycle()` has 2 INFERRED edges - model-reasoned connections that need verification._
 - **Should `MacroSentimentAgent` be split into smaller, more focused modules?**
@@ -395,4 +395,4 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `trading_core.py` be split into smaller, more focused modules?**
   _Cohesion score 0.041364296081277216 - nodes in this community are weakly interconnected._
 - **Why does `DynamicUniverseScreener` connect `DynamicUniverseScreener` to `trading_core.py`, `universe_screener.py`, `test_day_trader.py`, `test_closed_market_mode.py`, `universe_chunk`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+  _High betweenness centrality (0.040) - this node is a cross-community bridge._
