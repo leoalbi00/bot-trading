@@ -135,11 +135,13 @@ POSITIONS = [
 ]
 
 
-def test_swing_never_sees_tactical_positions_or_capital():
+def test_swing_never_sees_tactical_positions_or_capital(monkeypatch):
+    base = core.get_config()
+    monkeypatch.setattr(core, "get_config", lambda: {**base, "safe_pct": 0.0, "daytrade_pct": 80.0, "daytrade_leverage": 1.0})
     assert core.tactical_pct() == 80.0
     assert [p["symbol"] for p in app.fetch_bot_positions(POSITIONS)] == ["NVDA"]
     acc = {"portfolio": 100_000.0, "cash": 30_000.0, "buying_power": 60_000.0, "non_marginable_buying_power": 30_000.0}
-    seen = app.bot_account(acc, POSITIONS)
+    seen = app.bot_account(acc, POSITIONS, core.get_config())
     assert seen["portfolio"] == pytest.approx(20_000)
     # riserva = 80.000 - 65.500 già investiti da day-trading e panico
     assert seen["non_marginable_buying_power"] == pytest.approx(30_000 - 14_500)
@@ -149,7 +151,7 @@ def test_tactical_off_with_core_spy_or_zero(monkeypatch):
     base = core.get_config()
     monkeypatch.setattr(core, "get_config", lambda: {**base, "core_spy_pct": 50.0})
     assert core.tactical_pct() == 0.0
-    monkeypatch.setattr(core, "get_config", lambda: {**base, "daytrade_pct": 0.0})
+    monkeypatch.setattr(core, "get_config", lambda: {**base, "daytrade_pct": 0.0, "safe_pct": 0.0})
     assert core.tactical_pct() == 0.0
     assert len(app.fetch_bot_positions(POSITIONS)) == 3
     with pytest.raises(ValueError):
@@ -166,7 +168,7 @@ def test_cio_cannot_buy_tactical_symbols():
 
 
 def test_ledger_and_order_history_label_tactical_orders():
-    assert core.NON_SWING_PREFIXES == ("core-", "dt-", "px-", "tb-")
+    assert core.NON_SWING_PREFIXES == ("core-", "dt-", "px-", "tb-", "sf-")
 
 
 # ---------------------------------------------------------------- giro del day-trading
@@ -188,7 +190,8 @@ def live(monkeypatch):
     monkeypatch.setattr(core, "wait_for_fill", lambda oid, timeout=20, log=print: SimpleNamespace(filled_avg_price="600"))
     monkeypatch.setattr(core, "get_pending_order_symbols", lambda log=print: set())
     monkeypatch.setattr(app, "get_account_summary", lambda: {"portfolio": 100_000.0, "last_equity": 100_000.0,
-                                                              "non_marginable_buying_power": 100_000.0})
+                                                              "non_marginable_buying_power": 100_000.0,
+                                                              "buying_power": 300_000.0})
     app._dt_state.update(date=None, done=set(), panic_entry=None, panic_exit=None)
     return rec
 
@@ -319,13 +322,13 @@ def test_pending_buys_count_toward_the_position_limit(monkeypatch):
     base = core.get_config()
     monkeypatch.setattr(core, "get_config", lambda: {**base, "daytrade_pct": 0.0})
     assert core.pending_new_positions({"AAPL", "MSFT", "SPY", "SPY261130C00705000", "NVDA"}, {"NVDA"}) == {"AAPL", "MSFT"}
-    holdings = [{"symbol": s, "yf_symbol": s, "market_value": 2000.0, "open_risk": 100.0} for s in ("A1", "A2", "A3", "A4")]
+    holdings = [{"symbol": f"A{i}", "yf_symbol": f"A{i}", "market_value": 2000.0, "open_risk": 50.0} for i in range(9)]
     pitch = {"symbol": "TRV", "score": 80, "trend_rank": 0.9, "ensemble": 99,
              "package": {"stop_pct": -5.0, "entry_price": 100.0, "ensemble": 99}}
     d = {"action": "BUY", "buy_symbol": "TRV", "sell_symbol": "", "conviction_score": 99, "reason": "test"}
     channels = {"macro": {"trend_up": {"stock": True, "crypto": True}, "vix": 18}}
-    account = {"equity": 100_000, "exposure": 8_000, "funds": 90_000, "funds_crypto": 90_000, "drawdown_pct": 0}
+    account = {"equity": 100_000, "exposure": 18_000, "funds": 80_000, "funds_crypto": 80_000, "drawdown_pct": 0}
     monkeypatch.setattr(core, "pitch_conviction", lambda p: 99)
     assert core.validate_desk_decision(d, [pitch], holdings, account, core.get_config(), channels)["action"] == "BUY"
     blocked = core.validate_desk_decision(d, [pitch], holdings, {**account, "pending_positions": 1}, core.get_config(), channels)
-    assert blocked["action"] == "HOLD" and "5/5 posizioni" in blocked["reason"]
+    assert blocked["action"] == "HOLD" and "10/10 posizioni" in blocked["reason"]

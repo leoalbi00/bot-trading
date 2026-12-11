@@ -130,10 +130,10 @@ def test_four_positions_leave_room_for_a_fifth():
     assert final["action"] == "BUY" and final["buy_amount"] > 0
 
 
-def test_five_positions_block_new_buys():
-    held = [holding(f"H{i}") for i in range(5)]
+def test_ten_positions_block_new_buys():
+    held = [holding(f"H{i}") for i in range(10)]
     final = core.validate_desk_decision(buy("NEW"), [pitch("NEW")], held, account(40000), core.get_config(), CHANNELS)
-    assert final["action"] == "HOLD" and "5/5 posizioni" in final["reason"]
+    assert final["action"] == "HOLD" and "10/10 posizioni" in final["reason"]
 
 
 def test_ai_cannot_choose_the_size():
@@ -193,7 +193,7 @@ def desk(monkeypatch):
               "vwap_dist_pct": 0.1, "beta": 1, "corr": 0.5} for s, e in (("AAA", 90), ("BBB", 85), ("CCC", 80), ("DDD", 75), ("EEE", 72))]
     bought = []
     base_cfg = core.get_config
-    monkeypatch.setattr(core, "get_config", lambda: {**base_cfg(), "core_spy_pct": 0.0, "daytrade_pct": 0.0})   # solo swing
+    monkeypatch.setattr(core, "get_config", lambda: {**base_cfg(), "core_spy_pct": 0.0, "daytrade_pct": 0.0, "safe_pct": 0.0})   # solo swing
     monkeypatch.setattr(app, "fetch_open_positions", lambda: positions)
     monkeypatch.setattr(app, "get_account_summary", lambda: {"portfolio": EQUITY, "cash": 68000.0, "buying_power": 300000.0,
                                                              "non_marginable_buying_power": 68000.0, "last_equity": EQUITY})
@@ -283,7 +283,7 @@ def test_core_position_is_invisible_to_guardian_and_radar(monkeypatch):
     spy = {"symbol": "SPY", "market_value": 76000.0}
     monkeypatch.setattr(app, "fetch_open_positions", lambda: [spy, {"symbol": "NVDA", "market_value": 5000.0}])
     assert [p["symbol"] for p in app.fetch_bot_positions()] == ["NVDA"]
-    monkeypatch.setattr(core, "get_config", lambda: {**base(), "core_spy_pct": 0.0, "daytrade_pct": 0.0})
+    monkeypatch.setattr(core, "get_config", lambda: {**base(), "core_spy_pct": 0.0, "daytrade_pct": 0.0, "safe_pct": 0.0})
     assert len(app.fetch_bot_positions()) == 2   # core e capitale tattico disattivati: SPY torna un titolo qualsiasi
 
 
@@ -297,14 +297,14 @@ def test_guardian_moves_stop_to_breakeven_after_one_r():
     assert not out["hit"] and out["effective_stop_pct"] == -6.0
 
 
-def test_position_limit_is_five():
-    """Massimo 5 posizioni: la sesta non riceve capitale anche con budget di rischio libero."""
+def test_position_limit_is_ten():
+    """Massimo 10 posizioni (12/2026): l'undicesima non riceve capitale anche con budget di rischio libero."""
     from agents.portfolio_allocator import MAX_POSITIONS, risk_limits, size_trade
-    assert MAX_POSITIONS == 5
+    assert MAX_POSITIONS == 10
     lim = risk_limits(True, 15.0)
-    assert size_trade(100_000, 0, 100_000, 0, 4, lim, 5.0)["amount"] > 0
-    blocked = size_trade(100_000, 0, 100_000, 0, 5, lim, 5.0)
-    assert blocked["amount"] == 0 and "5/5 posizioni" in blocked["reason"]
+    assert size_trade(100_000, 0, 100_000, 0, 9, lim, 5.0)["amount"] > 0
+    blocked = size_trade(100_000, 0, 100_000, 0, 10, lim, 5.0)
+    assert blocked["amount"] == 0 and "10/10 posizioni" in blocked["reason"]
 
 
 def test_backtest_vix_exit_matches_guardian_rule():
