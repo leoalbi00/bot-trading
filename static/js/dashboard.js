@@ -12,7 +12,7 @@ function dashboard() {
             { id: 'chiedi', label: 'Assistente', icon: 'message-square' },
             { id: 'macchine', label: 'Diagnostica', icon: 'wrench' },
         ],
-        MAX_POSITIONS: 5,   // agents/portfolio_allocator.py (MAX_POSITIONS)
+        MAX_POSITIONS: 10,  // aggiornato dal bot a ogni lettura (agents/portfolio_allocator.py)
         // Diagnostica: la vista tecnica di prima, divisa in sotto-schede
         engineTab: 'agenti',
         engineTabs: [
@@ -634,6 +634,7 @@ function dashboard() {
                 this.macro = this.channels.macro || {};
                 this.perf = this.bot.performance || {};
                 this.cio = this.bot.cio || {};
+                if (this.bot.max_positions) this.MAX_POSITIONS = this.bot.max_positions;
                 this.tactical = this.bot.tactical || {};
                 this.sleeves = this.bot.sleeves || {};
                 // Log e dialoghi arrivano in modo incrementale; riallineamento dopo un riavvio del server
