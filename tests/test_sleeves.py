@@ -97,3 +97,13 @@ def test_idle_cash_goes_into_the_index(monkeypatch, broker):
     broker.sent.clear()
     app.rebalance_safe(acc, [NVDA], core.get_config(), True, set(), market_open=False)
     assert broker.sent == []                                              # borsa chiusa: nessun ordine
+
+
+def test_swing_quota_has_no_regime_brake_except_panic():
+    cfg = core.get_config()
+    off = {"macro": {"trend_up": {"stock": False}, "vix": 23.0}}
+    assert core.desk_limits(off, {"drawdown_pct": 0}, cfg)["gross_pct"] == pytest.approx(95.0)
+    panic = {"macro": {"trend_up": {"stock": False}, "vix": 32.0}}
+    assert core.desk_limits(panic, {"drawdown_pct": 0}, cfg)["regime"] == 0
+    legacy = {**cfg, "safe_pct": 0.0}
+    assert core.desk_limits(off, {"drawdown_pct": 0}, legacy)["gross_pct"] == pytest.approx(95.0 * 0.35)
