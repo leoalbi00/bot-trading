@@ -3560,7 +3560,13 @@ def desk_limits(channels, account, cfg):
     """Limiti di rischio del momento: regime (SPY/VIX), drawdown del conto e tetti della configurazione."""
     macro = channels.get("macro") or {}
     trend = macro.get("trend_up") or {}
-    limits = risk_limits(bool(trend.get("stock", True)), macro.get("vix"), account.get("drawdown_pct") or 0.0)
+    trend_up, vix = bool(trend.get("stock", True)), macro.get("vix")
+    if sleeves.enabled(cfg) and risk_limits(trend_up, vix)["regime"] > 0:
+        # Tre portafogli (scelta dell'utente, 11/12/2026): niente freno di regime sulla quota dello swing, che può
+        # investirla tutta anche con SPY sotto trend o VIX alto. Resta solo il blocco nel panico (sotto trend e VIX >= 30),
+        # quando il Guardian vende comunque le posizioni.
+        trend_up, vix = True, None
+    limits = risk_limits(trend_up, vix, account.get("drawdown_pct") or 0.0)
     limits["gross_pct"] = min(limits["gross_pct"], max_exposure_pct(cfg))
     return limits
 
