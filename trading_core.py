@@ -134,9 +134,14 @@ DEFAULT_CONFIG = {
     "core_spy_pct": 0.0,          # quota del capitale su SPY (core + satellite, agents/core_allocation.py); 0 = disattivato
     # Capitale tattico: quota per il day-trading su SPY (agents/day_trader.py) e per gli acquisti nel panico su VOO
     # (agents/panic_buyer.py); lo swing usa il resto. 0 = disattivato. Non si combina con il core SPY.
-    "daytrade_pct": 80.0,
+    # Tre portafogli (agents/sleeves.py), capitale sempre investito: Sicuro = indice IVV (riceve anche la liquidità non
+    # usata), Compravendita = swing, Rischiosissimo = day-trading su SPY con leva intraday. safe_pct = 0: vecchia logica.
+    "safe_pct": 40.0,
+    "swing_pct": 40.0,
+    "daytrade_pct": 20.0,         # quota del Rischiosissimo; esposizione in giornata = quota x leva (massimo 80% del conto)
+    "daytrade_leverage": 4.0,
     "daytrade_short": True,       # day-trading anche al ribasso (short di SPY): metà dei segnali dello studio
-    "panic_buy": True,            # tranche di VOO con VIX >= 28
+    "panic_buy": False,           # tranche di VOO con VIX >= 28: spente, il Sicuro è già sempre sull'indice
     # Modalità Turbo (agents/turbo.py): budget settimanale fisso in opzioni 0DTE su SPY, stop all'obiettivo. 0 = spenta
     "turbo_weekly_usd": 0.0,       # spenta finché la modalità non è completata e verificata (default previsto: 60 $)
     "turbo_target_usd": 1200.0,
@@ -160,7 +165,10 @@ ENV_OVERRIDES = {
     "scan_interval_min": "BOT_SCAN_INTERVAL_MIN",
     "keep_alive_enabled": "BOT_KEEP_ALIVE",
     "core_spy_pct": "BOT_CORE_SPY_PCT",
+    "safe_pct": "BOT_SAFE_PCT",
+    "swing_pct": "BOT_SWING_PCT",
     "daytrade_pct": "BOT_DAYTRADE_PCT",
+    "daytrade_leverage": "BOT_DAYTRADE_LEVERAGE",
     "daytrade_short": "BOT_DAYTRADE_SHORT",
     "panic_buy": "BOT_PANIC_BUY",
     "turbo_weekly_usd": "BOT_TURBO_WEEKLY_USD",
@@ -257,6 +265,12 @@ def _validate_config(data, base):
     number("scan_interval_min", 1, 1440, int)
     number("core_spy_pct", 0.0, 90.0)
     number("daytrade_pct", 0.0, 80.0)
+    number("daytrade_leverage", 1.0, 4.0)
+    number("safe_pct", 0.0, 100.0)
+    number("swing_pct", 0.0, 100.0)
+    if float(cfg.get("safe_pct") or 0) > 0:
+        sleeves.validate_split(float(cfg.get("safe_pct") or 0), float(cfg.get("swing_pct") or 0),
+                               float(cfg.get("daytrade_pct") or 0))
     number("turbo_weekly_usd", 0.0, 10_000.0)
     number("turbo_target_usd", 1.0, 1_000_000.0)
 
@@ -561,6 +575,7 @@ from agents import core_allocation as core_alloc
 from agents import day_trader as dtr
 from agents import panic_buyer as pnc
 from agents import turbo as trb
+from agents import sleeves
 from agents import time_machine as tmc
 
 
@@ -954,8 +969,9 @@ def submit_core_order(side, amount_usd):
 # ---------------------------------------------------------------------------
 # Capitale tattico: day-trading su SPY e acquisti nel panico su VOO (app.py, daytrade_loop)
 # ---------------------------------------------------------------------------
-NON_SWING_PREFIXES = (core_alloc.CORE_ORDER_PREFIX, dtr.ORDER_PREFIX, pnc.ORDER_PREFIX, trb.ORDER_PREFIX)
-TACTICAL_SYMBOLS = (dtr.SYMBOL, pnc.SYMBOL)
+NON_SWING_PREFIXES = (core_alloc.CORE_ORDER_PREFIX, dtr.ORDER_PREFIX, pnc.ORDER_PREFIX, trb.ORDER_PREFIX,
+                      sleeves.SAFE_ORDER_PREFIX)
+TACTICAL_SYMBOLS = (dtr.SYMBOL, pnc.SYMBOL, sleeves.SAFE_SYMBOL)
 DT_HISTORY_DAYS = 30            # giorni di calendario di barre: almeno 15 sedute per rumore (14) e volatilità (14+1)
 DT_BARS_TTL_SEC = 45            # una lettura delle barre basta per i controlli dello stesso minuto
 _dt_bars_cache = {"ts": 0.0, "bars": None, "source": ""}
@@ -974,7 +990,7 @@ def tactical_pct(cfg=None):
     cfg = cfg or get_config()
     if float(cfg.get("core_spy_pct") or 0) > 0:
         return 0.0
-    return min(float(cfg.get("daytrade_pct") or 0), dtr.MAX_PCT)
+    return min(float(cfg.get("daytrade_pct") or 0) * float(cfg.get("daytrade_leverage") or 1), dtr.MAX_PCT)
 
 
 def is_tactical_symbol(symbol):
@@ -1099,6 +1115,14 @@ def market_session():
     minute = (now.hour - 9) * 60 + now.minute - 30
     to_close = (clock.next_close - clock.timestamp).total_seconds() / 60 if clock.is_open else None
     return {"open": bool(clock.is_open), "minute": minute, "to_close": to_close, "date": now.date()}
+
+
+def submit_safe_order(side, amount_usd):
+    """Ordine a importo sull'indice del portafoglio Sicuro (IVV), client_order_id "sf-…", escluso dal registro dello swing."""
+    order = MarketOrderRequest(symbol=sleeves.SAFE_SYMBOL, notional=round(amount_usd, 2),
+                               side=OrderSide.BUY if side == "BUY" else OrderSide.SELL, time_in_force=TimeInForce.DAY,
+                               client_order_id=f"{sleeves.SAFE_ORDER_PREFIX}{side.lower()}-{uuid.uuid4().hex[:16]}")
+    return alpaca_client.submit_order(order)
 
 
 def submit_daytrade_order(side, qty, tag):
@@ -2017,6 +2041,7 @@ def order_history(since, symbol=None, log=print):
                   else "day-trading" if cid.startswith(dtr.ORDER_PREFIX)
                   else "panico" if cid.startswith(pnc.ORDER_PREFIX)
                   else "turbo" if cid.startswith(trb.ORDER_PREFIX)
+                  else "sicuro" if cid.startswith(sleeves.SAFE_ORDER_PREFIX)
                   else "bot" if cid.startswith(ORDER_TAG_PREFIX) else "altro")
         rows.append({
             "id": str(o.id), "symbol": o.symbol, "side": str(getattr(o.side, "value", o.side)).upper(),

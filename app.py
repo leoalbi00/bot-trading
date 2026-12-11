@@ -19,6 +19,7 @@ from agents import day_trader as dtr
 from agents import panic_buyer as pnc
 from agents import turbo as trb
 from agents import time_machine as tmc
+from agents import sleeves
 from trading_core import alpaca_client
 
 KEEP_ALIVE_INTERVAL = 240  # secondi tra un self-ping e l'altro: Render free spegne dopo 15 minuti senza traffico
@@ -147,12 +148,35 @@ def fetch_bot_positions(all_positions=None):
     positions = [p for p in positions if not p.get("is_option")]   # le opzioni sono solo della modalità Turbo
     if core_spy_pct() > 0:
         positions = core_alloc.split_positions(positions)[1]
-    if core.tactical_pct() > 0:
+    cfg = core.get_config()
+    if core.tactical_pct(cfg) > 0 or sleeves.enabled(cfg):
         positions = [p for p in positions if not core.is_tactical_symbol(p["symbol"])]
     return positions
 
-def bot_account(acc, all_positions, cfg=None):
+def sleeve_cash(acc, all_positions):
+    """Liquidità come se il day-trading e la Turbo fossero chiusi: i loro acquisti sono a margine e chiusi in giornata.
+
+    market_value è negativo per gli short: un acquisto toglie liquidità e la posizione la rimette, uno short l'opposto.
+    """
+    intraday = sum(float(p["market_value"]) for p in all_positions or []
+                   if p.get("is_option") or core.normalize_symbol(p["symbol"]) == dtr.SYMBOL)
+    return float(acc.get("cash") or 0) + intraday
+
+def sleeve_values(acc, all_positions):
+    """Numeri dei tre portafogli: capitale, swing investito, indice IVV, liquidità senza il day-trading."""
+    swing = fetch_bot_positions(all_positions or []) or []
+    safe = next((p for p in all_positions or [] if core.normalize_symbol(p["symbol"]) == sleeves.SAFE_SYMBOL), None)
+    return {"equity": float(acc.get("portfolio") or 0), "swing_exposure": sum(abs(p["market_value"]) for p in swing),
+            "safe_value": float(safe["market_value"]) if safe else 0.0, "cash": sleeve_cash(acc, all_positions),
+            "swing_count": len(swing)}
+
+def bot_account(acc, all_positions, cfg=None, market_open=True):
     """Conto visto dallo swing: con il core o il capitale tattico attivi, capitale e liquidità della sola quota restante."""
+    cfg = cfg or core.get_config()
+    if sleeves.enabled(cfg):
+        v = sleeve_values(acc, all_positions)
+        return sleeves.swing_account(acc, v["equity"], float(cfg.get("swing_pct") or 0), v["swing_exposure"], v["cash"],
+                                     v["safe_value"], market_open)
     pct = core_spy_pct(cfg)
     if pct > 0:
         core_pos = core_alloc.split_positions(all_positions or [])[0]
@@ -311,6 +335,8 @@ def execute_buy(sym, amount, auto_trade, pending, label="ACQUISTO", stop_pct=Non
         return None
     if not alpaca_client:
         return None
+    if not fund_from_safe(sym, amount):
+        return None
     try:
         order = core.submit_notional_buy(sym, amount, stop_pct=stop_pct, allocation_pct=allocation_pct, conviction=conviction)
     except Exception as e:
@@ -332,6 +358,71 @@ def execute_buy(sym, amount, auto_trade, pending, label="ACQUISTO", stop_pct=Non
     except Exception as e:
         log_message(f"[!] Acquisto {sym} inviato (ID: {order.id}) ma scheda/registro non aggiornati: {type(e).__name__}: {e}")
     return order
+
+def fund_from_safe(sym, amount):
+    """Tre portafogli: prima di un acquisto dello swing vende la parte di IVV che la liquidità non copre. True se coperto."""
+    cfg = core.get_config()
+    if not sleeves.enabled(cfg):
+        return True
+    all_positions = fetch_open_positions()
+    if all_positions is None:
+        log_message(f"💰 [Sicuro] Posizioni non leggibili: acquisto di {sym} rimandato.")
+        return False
+    v = sleeve_values(get_account_summary(), all_positions)
+    need = sleeves.funding_need(amount, v["cash"], v["equity"])
+    if need <= 0:
+        return True
+    if need > v["safe_value"] + sleeves.MIN_ORDER_USD or not core.is_market_open(log=lambda m: None):
+        log_message(f"💰 [Sicuro] Liquidità insufficiente per {sym} (${amount:,.0f}): servono ${need:,.0f} di IVV, "
+                    f"disponibili ${v['safe_value']:,.0f}{'' if core.is_market_open(log=lambda m: None) else ' (borsa chiusa)'}.")
+        return False
+    need = min(need + sleeves.MIN_ORDER_USD, v["safe_value"])
+    log_message(f"💰 [Sicuro] Vendo ${need:,.2f} di IVV per finanziare l'acquisto di {sym} (${amount:,.2f}).")
+    try:
+        order = core.submit_safe_order("SELL", need)
+    except Exception as e:
+        log_message(f"💰 [Sicuro] Vendita di IVV rifiutata: {type(e).__name__}: {e}")
+        return False
+    if not core.wait_for_fill(order.id, timeout=20, log=log_message):
+        log_message(f"💰 [Sicuro] Vendita di IVV non eseguita in 20 secondi: acquisto di {sym} rimandato.")
+        return False
+    with _cache_lock:
+        _cache.clear()
+    return True
+
+def rebalance_safe(acc_total, all_positions, cfg, auto_trade, pending, market_open):
+    """Tre portafogli: investe in IVV tutta la liquidità non usata (o ne vende l'eccesso), oltre la banda del 2%."""
+    if not sleeves.enabled(cfg):
+        return None
+    v = sleeve_values(acc_total, all_positions)
+    other = sum(abs(p["market_value"]) for p in all_positions or [] if core.normalize_symbol(p["symbol"]) == pnc.SYMBOL)
+    target = sleeves.safe_target(v["equity"], v["swing_exposure"], other)
+    with state_lock:
+        bot_state["sleeves"] = {"equity": v["equity"], "safe_value": v["safe_value"], "safe_target": target,
+                                "swing_exposure": v["swing_exposure"], "swing_count": v["swing_count"],
+                                "swing_quota": v["equity"] * float(cfg.get("swing_pct") or 0) / 100,
+                                "safe_pct": float(cfg.get("safe_pct") or 0), "swing_pct": float(cfg.get("swing_pct") or 0),
+                                "daytrade_pct": float(cfg.get("daytrade_pct") or 0),
+                                "leverage": float(cfg.get("daytrade_leverage") or 1), "cash": v["cash"],
+                                "invested_pct": (v["safe_value"] + v["swing_exposure"] + other) / v["equity"] * 100 if v["equity"] else 0}
+    if not market_open or core.normalize_symbol(sleeves.SAFE_SYMBOL) in pending:
+        return None
+    order = sleeves.rebalance_order(v["safe_value"], target, v["equity"], v["cash"])
+    if not order:
+        return None
+    log_message(f"💰 [Sicuro] {order['side']} ${order['amount']:,.2f} di IVV — {order['reason']}")
+    if not auto_trade:
+        log_message("🧭 [Advisor] Ribilanciamento dell'indice solo suggerito, nessun ordine inviato.")
+        return None
+    try:
+        result = core.submit_safe_order(order["side"], order["amount"])
+    except Exception as e:
+        log_message(f"💰 [Sicuro] Ordine rifiutato: {type(e).__name__}: {e}")
+        return None
+    core.agent_say("Sicuro", f"{order['side']} ${order['amount']:,.0f} di IVV · {order['reason']}", "ok")
+    with _cache_lock:
+        _cache.clear()
+    return result
 
 def rotate_capital(pos, sell_pct, target, amount, cfg, auto_trade, pending, stop_pct=None, allocation_pct=None, conviction=None,
                    rationale=None, price=None):
@@ -447,7 +538,7 @@ def run_trading_cycle(manual=False, boot=False, trigger="programmato"):
             all_positions, orders_allowed = [], False
         positions = fetch_bot_positions(all_positions)   # senza il core SPY: stop, rischio e uscite solo del bot
         acc_total = get_account_summary()
-        acc = bot_account(acc_total, all_positions, cfg)
+        acc = bot_account(acc_total, all_positions, cfg, market_open=market_open)
         state = core.load_state()
 
         # Post-Trade Auditor: storico e posizioni ricostruiti da Alpaca
@@ -594,6 +685,12 @@ def run_trading_cycle(manual=False, boot=False, trigger="programmato"):
                                              "entry_price": entry_price})
         if executed and final["action"] == "BUY":
             deploy_liquidity(inbox, final, holdings, account_ctx, cfg, channels, sold | pending, auto_trade, pending, source)
+        # Tre portafogli: dopo acquisti e vendite dello swing la liquidità non usata torna nell'indice (100% investito)
+        if orders_allowed and not boot:
+            fresh = fetch_open_positions()
+            if fresh is not None:
+                rebalance_safe(get_account_summary(), fresh, cfg, auto_trade,
+                               core.get_pending_order_symbols(log=log_message) or pending, market_open)
         if suspended:
             # La scheda resta APPROVED_BY_RISK: il CIO la rivaluta appena finito il ciclo di avvio, prima che scada
             request_cio(f"scheda {final['buy_symbol']} sospesa nel ciclo di avvio")
@@ -926,7 +1023,9 @@ def dt_check(t, today, spy, cfg, pct, auto_trade, active):
         else:
             acc = get_account_summary()
             equity = float(acc.get("last_equity") or acc.get("portfolio") or 0)
-            shares = dtr.shares_for(equity, frac, snap["price"], float(acc.get("non_marginable_buying_power") or 0))
+            # Tre portafogli: il day-trading usa il margine intraday (di notte il capitale è nell'indice)
+            cap_key = "buying_power" if sleeves.enabled(cfg) else "non_marginable_buying_power"
+            shares = dtr.shares_for(equity, frac, snap["price"], float(acc.get(cap_key) or 0))
             label = "LONG" if enter > 0 else "SHORT"
             if shares <= 0:
                 action = f"segnale {label} senza liquidità disponibile"
@@ -1361,6 +1460,7 @@ def api_data():
             "cio": dict(bot_state["cio"]),
             "performance": dict(bot_state["performance"]),
             "tactical": dict(bot_state.get("tactical") or {}),
+            "sleeves": dict(bot_state.get("sleeves") or {}),
         }
     return jsonify({
         "account": cached("account_pnl", account_with_pnl),

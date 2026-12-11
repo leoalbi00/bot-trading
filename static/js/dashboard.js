@@ -38,7 +38,9 @@ function dashboard() {
             winrate: { t: 'Operazioni vinte', d: 'Percentuale di operazioni chiuse in guadagno. Va letta insieme al risultato: conta che le vincite siano più grandi delle perdite.' },
             rischiozero: { t: 'Metti al sicuro il guadagno', d: 'Vende subito il 50% della posizione e porta l\'uscita di sicurezza del resto al prezzo di carico più le commissioni: da quel momento la posizione non può chiudersi in perdita.' },
             pausa: { t: 'Bot in pausa', d: 'Nessun acquisto né vendita automatica. Le posizioni aperte restano invariate.' },
-            daytrade: { t: 'Day-trading SPY', d: 'Strategia intraday dello studio "Beat the Market" (Zarattini, Aziz, Barbon 2024). Ogni giorno il bot calcola l\'area di rumore di SPY: quanto si muove normalmente dall\'apertura negli ultimi 14 giorni. Ogni 30 minuti, se il prezzo esce sopra l\'area compra, se esce sotto vende allo scoperto; lo stop è il VWAP o il bordo dell\'area. Tutto viene chiuso prima della chiusura: nessun rischio overnight. La taglia si riduce quando SPY è molto volatile. Backtest 2019-2025 con l\'80% del conto: circa 6% l\'anno, perdita massima 5%, +13,7% nel 2022 con SPY a -18%.' },
+            daytrade: { t: 'Day-trading SPY', d: 'Strategia intraday dello studio "Beat the Market" (Zarattini, Aziz, Barbon 2024). Ogni giorno il bot calcola l\'area di rumore di SPY: quanto si muove normalmente dall\'apertura negli ultimi 14 giorni. Ogni 30 minuti, se il prezzo esce sopra l\'area compra, se esce sotto vende allo scoperto; lo stop è il VWAP o il bordo dell\'area. Tutto viene chiuso prima della chiusura: nessun rischio overnight. La taglia si riduce quando SPY è molto volatile. È il portafoglio Rischiosissimo: 20% del conto con leva fino a 4x, cioè fino all\'80% del conto in giornata usando il margine di Alpaca; di notte nessuna posizione. Insieme all\'indice sempre investito, nei test 2019-2025 il conto avrebbe reso circa il 23% l\'anno contro il 16% del solo indice; nel 2022 -6,8% contro -18,2%.' },
+            sicuro: { t: 'Portafoglio Sicuro', d: 'L\'indice S&P 500 (ETF IVV), le 500 maggiori società americane, tenuto sempre. Riceve tutta la liquidità che gli altri due portafogli non usano, così il conto è sempre investito. Non viene venduto quando il mercato scende: si vende solo la parte che serve a finanziare un acquisto dello swing. Dal 2019 al 2025 ha reso circa il 16% l\'anno, ma nel 2020 è sceso del 34% prima di risalire.' },
+            compravendita: { t: 'Portafoglio Compravendita', d: 'Il bot swing: lo sciame di scout e gli agenti scelgono i titoli più forti, il CIO decide, il Guardian vende su stop, obiettivo, trailing o trend rotto. Fino a 10 titoli, con il 40% del conto come quota.' },
             turbo: { t: 'Turbo settimanale', d: 'Budget fisso a settimana (60 $) puntato tutto in opzioni SPY che scadono in giornata, alle 15:30 di New York, nella direzione della prima mezz\'ora; vendita prima della chiusura. Se la settimana arriva all\'obiettivo (1.200 $) si ferma e i profitti restano da parte; il lunedì riparte da 60 $. Il resto del conto non viene mai toccato. Prima di ogni puntata il Time Machine (dalla day-trader-skill) mostra le probabilità oneste dalle ultime 60 sedute. Nei test 2019-2025 l\'obiettivo è stato raggiunto in 1 settimana su 342: è una puntata ad alto rischio, non un guadagno atteso.' },
             panico: { t: 'Acquisti nel panico', d: 'Quando l\'indice della paura (VIX) chiude sopra 28 il bot compra l\'S&P 500 (ETF VOO) con il 10% del conto, al massimo 3 volte a distanza di 5 sedute. Vende quando il VIX torna sotto 20, dopo 60 sedute o se l\'indice scende del 15% sotto il prezzo medio. Backtest 1993-2026: 47 episodi, oltre l\'80% in guadagno, perdita peggiore circa -6% del conto (2008).' },
         },
@@ -53,7 +55,7 @@ function dashboard() {
         },
         chatSuggestions: ['Come stanno andando i miei soldi?', 'Perché oggi non hai comprato niente?', 'Spiegami il titolo che sta perdendo di più', 'Ci sono notizie importanti oggi?', 'Sto rischiando troppo?'],
         account: {}, positions: [], closedPositions: [], bot: { logs: [] },
-        radar: {}, channels: {}, macro: {}, perf: {}, cio: {}, tactical: {},
+        radar: {}, channels: {}, macro: {}, perf: {}, cio: {}, tactical: {}, sleeves: {},
         settings: { watchlist: [] }, envLocked: {},
         showSettings: false, saving: false, notice: '', noticeError: false, tickerInput: '',
         showPosition: false, posSymbol: '', posDetail: null, posLoading: false, posError: '', posNotice: '', posNoticeError: false, selling: false,
@@ -166,6 +168,21 @@ function dashboard() {
             if (!this.tactical.enabled) return { title: 'Spento', text: '' };
             if (p.tranches) return { title: `${p.tranches} tranche su VOO`, text: (p.first ? `Dal ${p.first}. ` : '') + (p.note || '') };
             return { title: 'Nessuna', text: p.note || 'Controllo ogni giorno alle 09:35 di New York.' };
+        },
+        sleeveSafe() {
+            const s = this.sleeves;
+            if (!s.equity) return '';
+            return `${this.num(s.safe_value / s.equity * 100, 0)}% del conto (quota base ${this.num(s.safe_pct, 0)}% più la liquidità non usata dagli altri due). Mai venduto per il mercato: si vende solo per finanziare gli acquisti dello swing.`;
+        },
+        sleeveSwing() {
+            const s = this.sleeves;
+            if (!s.equity) return '';
+            return `${s.swing_count || 0} titoli su 10 · ${this.usd(s.swing_exposure)} investiti su una quota di ${this.usd(s.swing_quota)} (${this.num(s.swing_pct, 0)}%).`;
+        },
+        sleeveRisky() {
+            const s = this.sleeves;
+            if (!s.equity) return '';
+            return `Quota ${this.num(s.daytrade_pct, 0)}% con leva fino a ${this.num(s.leverage, 0)}x: in giornata fino al ${this.num(s.daytrade_pct * s.leverage, 0)}% del conto su SPY, di notte nessuna posizione.`;
         },
         turboNow() {
             const t = (this.tactical || {}).turbo;
@@ -618,6 +635,7 @@ function dashboard() {
                 this.perf = this.bot.performance || {};
                 this.cio = this.bot.cio || {};
                 this.tactical = this.bot.tactical || {};
+                this.sleeves = this.bot.sleeves || {};
                 // Log e dialoghi arrivano in modo incrementale; riallineamento dopo un riavvio del server
                 if ((data.log_head || 0) < this.lastLogId) { this.logs = []; this.lastLogId = 0; this.clearedId = 0; }
                 if ((data.dialogue_head || 0) < this.lastDialogueId) { this.dialogue = []; this.lastDialogueId = 0; }
