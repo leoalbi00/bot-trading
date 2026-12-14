@@ -55,7 +55,7 @@ function dashboard() {
         },
         chatSuggestions: ['Come stanno andando i miei soldi?', 'Perché oggi non hai comprato niente?', 'Spiegami il titolo che sta perdendo di più', 'Ci sono notizie importanti oggi?', 'Sto rischiando troppo?'],
         account: {}, positions: [], closedPositions: [], bot: { logs: [] },
-        radar: {}, channels: {}, macro: {}, perf: {}, cio: {}, tactical: {}, sleeves: {},
+        radar: {}, channels: {}, macro: {}, perf: {}, cio: {}, tactical: {}, sleeves: {}, activity: [], health: {},
         settings: { watchlist: [] }, envLocked: {},
         showSettings: false, saving: false, notice: '', noticeError: false, tickerInput: '',
         showPosition: false, posSymbol: '', posDetail: null, posLoading: false, posError: '', posNotice: '', posNoticeError: false, selling: false,
@@ -85,6 +85,8 @@ function dashboard() {
             setInterval(() => this.loadAudit(), 15000);
             this.loadAgents();
             setInterval(() => this.loadAgents(), 2000);
+            this.loadActivity();
+            setInterval(() => this.loadActivity(), 60000);
             this.loadChat();
             this.$watch('tab', t => { try { localStorage.setItem('bot.tab', t); } catch (e) { /* ignora */ } this.icons(); });
             this.icons();
@@ -168,6 +170,17 @@ function dashboard() {
             if (!this.tactical.enabled) return { title: 'Spento', text: '' };
             if (p.tranches) return { title: `${p.tranches} tranche su VOO`, text: (p.first ? `Dal ${p.first}. ` : '') + (p.note || '') };
             return { title: 'Nessuna', text: p.note || 'Controllo ogni giorno alle 09:35 di New York.' };
+        },
+        // Motori del bot: da quanto hanno lavorato l'ultima volta (fermo = bloccato o spento)
+        engines() {
+            const names = { cio: 'CIO', radar: 'Sciame', guardian: 'Guardian', daytrade: 'Day-trading' };
+            const h = this.health || {};
+            const list = Object.keys(names).filter(k => h[k]).map(k => ({ k, name: names[k], ...h[k] }));
+            const ago = s => s < 90 ? `${s} s fa` : `${Math.round(s / 60)} min fa`;
+            const stale = list.filter(e => e.stale);
+            return { ok: list.length > 0 && !stale.length,
+                     title: !list.length ? 'In avvio' : stale.length ? `${stale.map(e => e.name).join(', ')} ferm${stale.length > 1 ? 'i' : 'o'}` : 'Tutti attivi',
+                     text: list.map(e => `${e.name} ${ago(e.ago)}`).join(' · ') };
         },
         sleeveSafe() {
             const s = this.sleeves;
@@ -264,7 +277,31 @@ function dashboard() {
             const d = Math.round(min / 1440);
             return d === 1 ? '1 giorno' : d + ' giorni';
         },
+        async loadActivity() {
+            try {
+                const res = await fetch('/api/activity');
+                if (res.ok) this.activity = (await res.json()).orders || [];
+            } catch (e) { /* riprova al prossimo giro */ }
+        },
+        // Operazioni eseguite su Alpaca di tutti i portafogli, con la motivazione quando il bot la conosce
         diary() {
+            if (this.activity && this.activity.length) {
+                const label = { 'day-trading': 'Day-trading', 'sicuro': 'Sicuro · indice', 'bot': 'Swing', 'panico': 'Panico',
+                                'turbo': 'Turbo', 'core SPY': 'Core SPY', 'altro': 'Manuale' };
+                return this.activity.slice(0, 10).map(o => {
+                    const buy = o.side === 'BUY';
+                    const value = (o.filled_qty || 0) * (o.filled_avg_price || 0);
+                    let why = '';
+                    if (o.source === 'bot' && buy) why = (this.positions.find(p => p.symbol === o.symbol) || {}).buy_thesis || '';
+                    if (o.source === 'bot' && !buy) why = (this.closedPositions.find(c => c.symbol === o.symbol) || {}).exit_reason || '';
+                    if (o.source === 'day-trading') why = buy ? (o.qty && String(o.client_order_id).startsWith('dt-exit') ? 'Chiusura dello short' : 'Entrata: prezzo fuori dall\'area di rumore')
+                                                               : (String(o.client_order_id).startsWith('dt-exit') ? 'Uscita: stop o chiusura di fine giornata' : 'Entrata short: prezzo sotto l\'area di rumore');
+                    if (o.source === 'sicuro') why = buy ? 'Liquidità non usata investita nell\'indice' : 'Venduto per finanziare acquisti dello swing';
+                    return { key: o.id, kind: buy ? 'buy' : 'sell', symbol: o.symbol, ts: Date.parse(o.filled_at) || 0,
+                             when: this.dateShort(o.filled_at),
+                             text: `${label[o.source] || o.source} · ${this.qty(o.filled_qty)} a ${this.usd(o.filled_avg_price)} (${this.usd(value)})` + (why ? ` — ${why}` : '') };
+                });
+            }
             const items = [];
             for (const p of this.positions) {
                 if (!p.opened_at) continue;
@@ -637,6 +674,7 @@ function dashboard() {
                 if (this.bot.max_positions) this.MAX_POSITIONS = this.bot.max_positions;
                 this.tactical = this.bot.tactical || {};
                 this.sleeves = this.bot.sleeves || {};
+                this.health = this.bot.health || {};
                 // Log e dialoghi arrivano in modo incrementale; riallineamento dopo un riavvio del server
                 if ((data.log_head || 0) < this.lastLogId) { this.logs = []; this.lastLogId = 0; this.clearedId = 0; }
                 if ((data.dialogue_head || 0) < this.lastDialogueId) { this.dialogue = []; this.lastDialogueId = 0; }

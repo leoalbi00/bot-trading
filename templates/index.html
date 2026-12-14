@@ -106,7 +106,7 @@
 
             <div class="grid-2">
                 <section class="panel">
-                    <header><h2>Attività recente</h2><span class="aside">acquisti e vendite del bot</span></header>
+                    <header><h2>Attività recente</h2><span class="aside">acquisti e vendite di tutti i portafogli</span></header>
                     <div class="tbl-wrap">
                         <table class="tbl stack">
                             <thead><tr><th>Data</th><th>Operazione</th><th>Titolo</th><th>Motivazione</th></tr></thead>
@@ -132,6 +132,8 @@
                             <div class="kv">
                                 <div><span class="k"><span class="led" :class="botNow().lamp"></span>Bot</span><span class="v" x-text="botNow().title"></span>
                                      <span class="sub" x-text="botNow().text"></span></div>
+                                <div><span class="k"><span class="led" :class="engines().ok ? 'on' : 'off'"></span>Motori</span><span class="v" x-text="engines().title"></span>
+                                     <span class="sub" x-text="engines().text"></span></div>
                                 <div><span class="k">Esecuzione ordini</span><span class="v" x-text="settings.auto_execute_trades ? 'Automatica' : 'Solo consigli'"></span></div>
                                 <div><span class="k">Borsa USA</span><span class="v" x-text="marketState().open ? 'Aperta' : 'Chiusa'"></span>
                                      <span class="sub" x-text="marketState().text"></span></div>
