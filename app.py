@@ -59,6 +59,17 @@ bot_state = {
     }
 }
 
+# Battito di ogni motore: la dashboard mostra da quanto ha lavorato l'ultima volta (fermo = bloccato o spento)
+_beats = {}
+WATCHDOG_STALE_SEC = {"cio": 25 * 60, "radar": 10 * 60, "guardian": 5 * 60, "daytrade": 5 * 60}
+
+def beat(name):
+    _beats[name] = time.time()
+
+def health_snapshot():
+    now = time.time()
+    return {k: {"ago": int(now - v), "stale": now - v > WATCHDOG_STALE_SEC.get(k, 600)} for k, v in _beats.items()}
+
 def log_message(msg):
     now = core.now_local()
     entry = f"[{now.strftime('%H:%M:%S')}] {msg}"
@@ -744,6 +755,7 @@ def background_loop():
     last_run = 0.0
     boot = True  # il primo ciclo dopo l'avvio non apre posizioni
     while True:
+        beat("cio")
         if wake_event.is_set():  # bot riattivato dalla dashboard
             wake_event.clear()
             last_run = 0.0
@@ -783,6 +795,7 @@ def radar_loop():
     """
     time.sleep(core.STARTUP_GRACE_SECONDS + 20)  # dopo la sincronizzazione di avvio
     while True:
+        beat("radar")
         started = time.time()
         if bot_state["active"]:
             try:
@@ -906,6 +919,7 @@ def guardian_loop():
     time.sleep(core.STARTUP_GRACE_SECONDS + 15)
     while True:
         started = time.time()
+        beat("guardian")
         if bot_state["active"] and bot_state.get("ledger_synced") and not cc.is_paused("06"):
             try:
                 guardian_tick()
@@ -913,10 +927,24 @@ def guardian_loop():
                 log_message(f"🧿 [Agente #6 Guardian] Errore: {type(e).__name__}: {e}")
         time.sleep(max(1, core.GUARDIAN_INTERVAL_SEC - (time.time() - started)))
 
+_watchdog_warned = {}
+
+def watchdog():
+    """Segnala nei log un motore fermo (bloccato su una chiamata o morto), al massimo una volta ogni 30 minuti."""
+    names = {"cio": "CIO", "radar": "Sciame", "guardian": "Guardian", "daytrade": "Day-trading"}
+    for key, h in health_snapshot().items():
+        if h["stale"] and time.time() - _watchdog_warned.get(key, 0) > 1800:
+            _watchdog_warned[key] = time.time()
+            log_message(f"🩺 [Watchdog] {names.get(key, key)} fermo da {h['ago'] // 60} minuti: possibile blocco.")
+
 def chop_loop():
     """Agente #7 (CHOP Watchdog): auto-healing e audit dello sciame ogni 30 secondi."""
     time.sleep(core.STARTUP_GRACE_SECONDS + 30)
     while True:
+        try:
+            watchdog()
+        except Exception as e:
+            log_message(f"🩺 [Watchdog] Errore: {type(e).__name__}: {e}")
         if cc.is_paused("07"):
             time.sleep(5)
             continue
@@ -1243,6 +1271,8 @@ def daytrade_tick():
     today = sess["date"]
     if _dt_state["date"] != today:
         _dt_state.update(date=today, done=set())
+        log_message(f"📈 [Day-trading] Borsa aperta: controlli ogni 30 minuti dalle 16:00 alle 21:30 italiane "
+                    f"(fino al {pct:.0f}% del conto in giornata).")
     all_positions = fetch_open_positions()
     pending = core.get_pending_order_symbols(log=log_message)
     if all_positions is None or pending is None:
@@ -1286,6 +1316,7 @@ def daytrade_loop():
     time.sleep(core.STARTUP_GRACE_SECONDS + 5)
     while True:
         started = time.time()
+        beat("daytrade")
         try:
             with _dt_lock:
                 daytrade_tick()
@@ -1462,6 +1493,7 @@ def api_data():
             "tactical": dict(bot_state.get("tactical") or {}),
             "sleeves": dict(bot_state.get("sleeves") or {}),
             "max_positions": allocator.MAX_POSITIONS,
+            "health": health_snapshot(),
         }
     return jsonify({
         "account": cached("account_pnl", account_with_pnl),
@@ -1663,6 +1695,22 @@ def api_orders():
     for s in summary.values():
         s["bought_usd"], s["sold_usd"] = round(s["bought_usd"], 2), round(s["sold_usd"], 2)
     return jsonify({"since": since.isoformat(), "count": len(rows), "summary": summary, "orders": rows})
+
+_activity_cache = {"ts": 0.0, "rows": None}
+
+@app.route("/api/activity")
+@require_login
+def api_activity():
+    """Ultime operazioni eseguite su Alpaca, di tutti i portafogli (swing, day-trading, indice), cache 60 secondi."""
+    import datetime as dt
+    if _activity_cache["rows"] is None or time.time() - _activity_cache["ts"] > 60:
+        rows = core.order_history(dt.date.today() - dt.timedelta(days=5), log=log_message)
+        if rows is None:
+            return jsonify({"status": "error", "message": "Storico ordini non leggibile da Alpaca"}), 503
+        filled = [r for r in rows if r["status"] == "filled" and r.get("filled_at")]
+        filled.sort(key=lambda r: r["filled_at"], reverse=True)
+        _activity_cache.update(ts=time.time(), rows=filled[:25])
+    return jsonify({"orders": _activity_cache["rows"]})
 
 @app.route("/api/audit")
 @require_login
